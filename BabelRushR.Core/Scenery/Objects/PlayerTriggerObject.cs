@@ -37,7 +37,7 @@ public abstract class PlayerTriggerObject(double range) : SceneObjectBase, IUpda
     protected abstract void Triggered(IEntity pc);
 
 
-    [AutoGamePlayEventHandler]
+    [GamePlayAttachedLogic]
     private class EventBusPreAttacher : IGamePlayAttachedLogic
     {
         public static IDisposable? Register(IGamePlay gamePlay)

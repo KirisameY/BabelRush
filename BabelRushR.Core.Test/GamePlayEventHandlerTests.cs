@@ -221,7 +221,7 @@ public class GamePlayEventHandlerTests
         var typeBuilder = module.DefineType(typeName, attributes);
         if (isGeneric) typeBuilder.DefineGenericParameters("T");
 
-        var attributeConstructor = typeof(AutoGamePlayEventHandlerAttribute).GetConstructor(Type.EmptyTypes)!;
+        var attributeConstructor = typeof(GamePlayAttachedLogicAttribute).GetConstructor(Type.EmptyTypes)!;
         typeBuilder.SetCustomAttribute(new CustomAttributeBuilder(attributeConstructor, []));
 
         typeBuilder.CreateType();
@@ -231,7 +231,7 @@ public class GamePlayEventHandlerTests
 
     private sealed record ProbeEvent(string Token) : GamePlayEvent;
 
-    [AutoGamePlayEventHandler]
+    [GamePlayAttachedLogic]
     private sealed class ProbeHandler : IGamePlayAttachedLogic, IDisposable
     {
         private readonly ulong _seed;

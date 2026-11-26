@@ -11,7 +11,7 @@ namespace BabelRushR.Core.GamePlay;
 // 由于是 Vibe 的类代码对人类来说可能有点乱，但是因为算是独立模块所以没关系，不涉及相关逻辑时保持现状就好
 
 /// <summary>
-///     发现并注册标注了 <see cref="AutoGamePlayEventHandlerAttribute"/> 的附加逻辑类型。
+///     发现并注册标注了 <see cref="GamePlayAttachedLogicAttribute"/> 的附加逻辑类型。
 /// </summary>
 public static class GamePlayAttachedLogicManager
 {
@@ -48,7 +48,7 @@ public static class GamePlayAttachedLogicManager
 
     private static IReadOnlyList<Type> DiscoverTypes(IEnumerable<Assembly>? assemblies = null)
     {
-        var types = AttributedTypeScanner.FindTypesWithAttribute<AutoGamePlayEventHandlerAttribute>(assemblies);
+        var types = AttributedTypeScanner.FindTypesWithAttribute<GamePlayAttachedLogicAttribute>(assemblies);
         types.ForEach(ValidateType);
         return types;
     }
