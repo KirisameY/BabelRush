@@ -17,4 +17,6 @@ public interface IEntity : ISceneObject, IUpdatable
 
     /// <summary>当前实体是否存活</summary>
     bool IsAlive { get; }
+
+    bool ISceneObject.ShouldBeRemoved => !IsAlive;
 }

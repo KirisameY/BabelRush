@@ -13,7 +13,7 @@ public class BattleTests
     private static TestEntity AddEntity(CommonGamePlay gamePlay, int maxHP = 5)
     {
         var entity = new TestEntity(maxHP);
-        gamePlay.Scene.AddEntity(entity);
+        gamePlay.Scene.AddObject(entity);
         return entity;
     }
 
@@ -332,7 +332,7 @@ public class BattleTests
         battle.TryJoinBattle(ally, BattleSide.Ally);
         var events = RecordBattleEvents(gamePlay);
 
-        Assert.True(gamePlay.Scene.RemoveEntity(ally));
+        Assert.True(gamePlay.Scene.RemoveObject(ally));
 
         Assert.Equal(new IEntity[] { gamePlay.PlayerState.PCEntity }, battle.Allies);
         Assert.Equal(BattleSide.None, battle.GetSideOf(ally));
@@ -349,7 +349,7 @@ public class BattleTests
 
         Assert.True(battle.TryLeaveBattle(ally));
 
-        Assert.Contains(ally, gamePlay.Scene.Entities);
+        Assert.Contains(ally, gamePlay.Scene.Objects);
     }
 
     [Fact]
@@ -364,7 +364,7 @@ public class BattleTests
         enemy.Health.HP = 0;
         gamePlay.Update(0.016);
 
-        Assert.DoesNotContain(enemy, gamePlay.Scene.Entities);
+        Assert.DoesNotContain(enemy, gamePlay.Scene.Objects);
         Assert.False(battle.IsInBattle);
         Assert.Empty(battle.Enemies);
         Assert.Collection(events,

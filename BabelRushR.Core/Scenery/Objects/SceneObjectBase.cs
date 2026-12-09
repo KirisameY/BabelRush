@@ -13,6 +13,8 @@ public class SceneObjectBase : ObservableObject, ISceneObject
     private IScene? _scene;
     public IScene? Scene => _scene;
 
+    public virtual bool ShouldBeRemoved => false;
+
 
     protected virtual void Attached(IScene to) { }
 

@@ -35,7 +35,7 @@ public class LevelTests
         Assert.Same(root, level.CurrentFork);
         Assert.Same(root, level.CurrentRoom);
         Assert.Empty(level.PassedNodes);
-        Assert.Contains(roomEntity, game.Scene.Entities);
+        Assert.Contains(roomEntity, game.Scene.Objects);
         Assert.Equal(0d, roomEntity.Position);
     }
 
@@ -89,8 +89,8 @@ public class LevelTests
         Assert.Equal(10d, aEntity.Position);
         Assert.Equal(30d, a1Entity.Position);
         Assert.Equal(60d, fEntity.Position);
-        Assert.Contains(aEntity, game.Scene.Entities);
-        Assert.Contains(fEntity, game.Scene.Entities);
+        Assert.Contains(aEntity, game.Scene.Objects);
+        Assert.Contains(fEntity, game.Scene.Objects);
     }
 
     [Fact]
@@ -172,7 +172,7 @@ public class LevelTests
 
         var level = new CommonLevel(map);
         var game = NewGamePlay(level);
-        var entityCount = game.Scene.Entities.Count;
+        var entityCount = game.Scene.Objects.Count;
 
         Assert.False(level.TrySelectNext(b));
         Assert.False(level.TrySelectNext(root));
@@ -180,7 +180,7 @@ public class LevelTests
         Assert.Same(root, level.CurrentRoom);
         Assert.Same(root, Assert.Single(level.PlacedNodes));
         Assert.Empty(level.PassedNodes);
-        Assert.Equal(entityCount, game.Scene.Entities.Count);
+        Assert.Equal(entityCount, game.Scene.Objects.Count);
         Assert.Contains(a, level.SelectableNodes);
     }
 
@@ -316,8 +316,8 @@ public class LevelTests
 
         Assert.Equal(0d, first.Position);
         Assert.Equal(1d, second.Position);
-        Assert.Contains(first, game.Scene.Entities);
-        Assert.Contains(second, game.Scene.Entities);
+        Assert.Contains(first, game.Scene.Objects);
+        Assert.Contains(second, game.Scene.Objects);
     }
 
     [Fact]

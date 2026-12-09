@@ -44,7 +44,7 @@ public sealed class Battle : ObservableObject
         // 同一个实体同时只能属于一方；换边要先离开再加入。
         if (_sides.ContainsKey(unit)) return false;
         // 参战单位必须在当前的场景里，否则「离开场景自动退出」会留下对不上的状态。
-        if (!_gamePlay.Scene.Entities.Contains(unit)) return false;
+        if (!_gamePlay.Scene.Objects.Contains(unit)) return false;
 
         UnitsOf(side).Add(unit);
         _sides.Add(unit, side);

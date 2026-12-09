@@ -1,6 +1,8 @@
 ﻿using BabelRushR.Core.Common;
+using BabelRushR.Core.Common.Collections;
 using BabelRushR.Core.Entity;
 using BabelRushR.Core.GamePlay;
+using BabelRushR.Core.Scenery.Objects;
 
 using KirisameY.NotifiableCollections.Collections;
 
@@ -9,30 +11,30 @@ namespace BabelRushR.Core.Scenery;
 public class CommonScene : ObservableObject, IScene
 {
     // 复用缓冲，避免每帧产生垃圾。
-    private readonly List<IEntity> _updateBuffer = [];
-    private readonly List<IEntity> _deadBuffer = [];
+    private readonly List<ISceneObject> _updateBuffer = [];
+    private readonly List<ISceneObject> _removeBuffer = [];
 
     public IGamePlay? GamePlay { get; private set; }
 
-    private readonly NotifiableList<IEntity> _entities = [];
-    public IReadOnlyNotifiableList<IEntity> Entities => field ??= _entities.AsReadOnlyNotifiableList();
+    private readonly NotifiableInsertOrderedSet<ISceneObject> _objects = [];
+    public IReadOnlyNotifiableSet<ISceneObject> Objects => field ??= _objects.AsReadOnlyNotifiableSet();
 
-    public bool AddEntity(IEntity entity)
+    public bool AddObject(ISceneObject obj)
     {
-        if (Entities.Contains(entity)) return false;
-        _entities.Add(entity);
-        entity.AttachTo(this);
+        if (Objects.Contains(obj)) return false;
+        _objects.Add(obj);
+        obj.AttachTo(this);
 
-        GamePlay?.EventBus.Publish(new EntityAddedEvent(entity));
+        GamePlay?.EventBus.Publish(new SceneObjectAddedToSceneEvent(obj));
         return true;
     }
 
-    public bool RemoveEntity(IEntity entity)
+    public bool RemoveObject(ISceneObject obj)
     {
-        if (!_entities.Remove(entity)) return false;
-        entity.UnattachFrom(this);
+        if (!_objects.Remove(obj)) return false;
+        obj.UnattachFrom(this);
 
-        GamePlay?.EventBus.Publish(new EntityRemovedEvent(entity));
+        GamePlay?.EventBus.Publish(new SceneObjectRemovedFromSceneEvent(obj));
         return true;
     }
 
@@ -41,22 +43,21 @@ public class CommonScene : ObservableObject, IScene
     {
         // 1. 先对快照统一推进。实体在 OnUpdate 里增删 Entities 不会破坏这里的遍历。
         _updateBuffer.Clear();
-        _updateBuffer.AddRange(Entities);
-        foreach (var entity in _updateBuffer) entity.Update(delta);
+        _updateBuffer.AddRange(_objects);
+        foreach (var updatable in _updateBuffer.OfType<IUpdatable>()) updatable.Update(delta);
 
         // 2. 帧末清扫死亡实体。
-        _deadBuffer.Clear();
-        foreach (var entity in _updateBuffer)
+        _removeBuffer.Clear();
+        foreach (var obj in _updateBuffer)
         {
-            if (!entity.IsAlive) _deadBuffer.Add(entity);
+            if (!obj.ShouldBeRemoved) continue;
+            _removeBuffer.Add(obj);
         }
-        if (_deadBuffer.Count == 0) return;
+        if (_removeBuffer.Count == 0) return;
 
         // 3. 状态全部变更完毕后再分发。Publish 是同步的，
         //    若边改边发，处理函数里的增删会破坏正在进行的遍历。
-        foreach (var entity in _deadBuffer) _entities.Remove(entity);
-
-        foreach (var entity in _deadBuffer) GamePlay?.EventBus.Publish(new EntityDiedEvent(entity));
+        foreach (var obj in _removeBuffer) _objects.Remove(obj);
     }
 
     internal void Attach(IGamePlay gamePlay) => GamePlay = gamePlay;

@@ -47,7 +47,7 @@ public class GamePlayTests
         var pc = new TestEntity(maxHP: 10);
         var enemy = new TestEntity(maxHP: 5);
         var game = CommonGamePlay.Create((ulong)Random.Shared.NextInt64(), pc, maxAP: 3, apRegeneration: 1.0);
-        game.Scene.AddEntity(enemy);
+        game.Scene.AddObject(enemy);
 
         game.Update(0.5);
 
@@ -81,7 +81,7 @@ public class GamePlayTests
 
         var gamePlay = NewGamePlay(scene, playerState);
 
-        Assert.Empty(scene.Entities);
+        Assert.Empty(scene.Objects);
         Assert.Same(scene, gamePlay.Scene);
         Assert.Same(playerState, gamePlay.PlayerState);
     }
@@ -94,7 +94,7 @@ public class GamePlayTests
         var gamePlay = CommonGamePlay.Create((ulong)Random.Shared.NextInt64(), pc);
 
         Assert.Same(pc, gamePlay.PlayerState.PCEntity);
-        Assert.Same(pc, Assert.Single(gamePlay.Scene.Entities));
+        Assert.Same(pc, Assert.Single(gamePlay.Scene.Objects));
     }
 
     [Fact]
@@ -176,10 +176,10 @@ public class GamePlayTests
         var added = new List<IEntity>();
         gamePlay.EventBus.Subscribe<EntityAddedEvent>(e => added.Add(e.Entity));
 
-        first.AddEntity(new TestEntity(maxHP: 5));
+        first.AddObject(new TestEntity(maxHP: 5));
         Assert.Empty(added);
 
-        second.AddEntity(new TestEntity(maxHP: 5));
+        second.AddObject(new TestEntity(maxHP: 5));
         Assert.Single(added);
     }
 
@@ -219,7 +219,7 @@ public class GamePlayTests
         var events = new List<GamePlayEvent>();
         gamePlay.EventBus.Subscribe<GamePlayEvent>(events.Add);
 
-        gamePlay.Scene.AddEntity(new TestEntity(maxHP: 5)); // EntityAddedEvent
+        gamePlay.Scene.AddObject(new TestEntity(maxHP: 5)); // EntityAddedEvent
         gamePlay.PlayerState.AP = 1;                        // APChangedEvent
         gamePlay.Scene = new CommonScene();                 // GameSceneReplacedEvent
 

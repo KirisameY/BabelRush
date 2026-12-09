@@ -50,7 +50,7 @@ public partial class TestGamePlay : Node
 
         // 走在 VM 建好之后：这条走的是集合绑定的增量 Add 分支，而不是绑定时的那次全量同步。
         var enemy = new TestEntity(maxHP: 12) { Position = 200 };
-        _gamePlay.Scene.AddEntity(enemy);
+        _gamePlay.Scene.AddObject(enemy);
         _gamePlay.Battle.TryJoinBattle(enemy, BattleSide.Enemy);
     }
 

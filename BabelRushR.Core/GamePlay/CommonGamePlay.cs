@@ -32,7 +32,7 @@ public class CommonGamePlay : ObservableObject, IGamePlay
         };
 
         gamePlay.SetLevel(level ?? PlaceHolderLevelDefinition.Instance);
-        gamePlay.Scene.AddEntity(pcEntity);
+        gamePlay.Scene.AddObject(pcEntity);
         gamePlay.Battle.TryJoinBattle(pcEntity, BattleSide.Ally);
         GamePlayAttachedLogicManager.RegisterDiscovered(gamePlay);
         return gamePlay;

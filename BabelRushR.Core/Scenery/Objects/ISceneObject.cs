@@ -8,6 +8,8 @@ public interface ISceneObject : INotifyPropertyChanged
 
     IScene? Scene { get; }
 
+    bool ShouldBeRemoved { get; }
+
     void AttachTo(IScene scene);
     void UnattachFrom(IScene scene);
 }

@@ -14,9 +14,19 @@ public abstract class EntityBase(int maxHP) : SceneObjectBase, IEntity
 
     public IEntityHealth Health => field ??=
         new CommonEntityHealth(maxHP)
-           .WithUpdatedHandler((_, args) => OnPropertyChanged(nameof(IsAlive)));
+           .WithUpdatedHandler((_, args) => DetermineAlive());
 
-    public bool IsAlive => Health.HP > 0;
+    public bool IsAlive
+    {
+        get;
+        set
+        {
+            if (!SetProperty(ref field, value)) return;
+            if (!value) Scene?.GamePlay?.EventBus.Publish(new EntityDiedEvent(this));
+        }
+    }
+    public override bool ShouldBeRemoved => !IsAlive;
+    protected virtual void DetermineAlive() => IsAlive = Health.HP > 0;
 
     public void Update(double delta)
     {

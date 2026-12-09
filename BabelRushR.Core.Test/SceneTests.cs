@@ -26,9 +26,9 @@ public class SceneTests
 
         var entity = new TestEntity(maxHP: 5);
 
-        Assert.True(scene.AddEntity(entity));
+        Assert.True(scene.AddObject(entity));
 
-        Assert.Contains(entity, scene.Entities);
+        Assert.Contains(entity, scene.Objects);
         Assert.Equal(new IEntity[] { entity }, added);
     }
 
@@ -40,10 +40,10 @@ public class SceneTests
         gamePlay.EventBus.Subscribe<EntityAddedEvent>(e => added.Add(e.Entity));
 
         var entity = new TestEntity(maxHP: 5);
-        scene.AddEntity(entity);
+        scene.AddObject(entity);
 
-        Assert.False(scene.AddEntity(entity));
-        Assert.Single(scene.Entities);
+        Assert.False(scene.AddObject(entity));
+        Assert.Single(scene.Objects);
         Assert.Single(added);
     }
 
@@ -52,9 +52,9 @@ public class SceneTests
     {
         var (scene, gamePlay) = NewAttachedScene();
         var presentWhenNotified = false;
-        gamePlay.EventBus.Subscribe<EntityAddedEvent>(e => presentWhenNotified = scene.Entities.Contains(e.Entity));
+        gamePlay.EventBus.Subscribe<EntityAddedEvent>(e => presentWhenNotified = scene.Objects.Contains(e.Entity));
 
-        scene.AddEntity(new TestEntity(maxHP: 5));
+        scene.AddObject(new TestEntity(maxHP: 5));
 
         Assert.True(presentWhenNotified);
     }
@@ -67,12 +67,12 @@ public class SceneTests
         gamePlay.EventBus.Subscribe<EntityRemovedEvent>(e => removed.Add(e.Entity));
 
         var entity = new TestEntity(maxHP: 5);
-        scene.AddEntity(entity);
+        scene.AddObject(entity);
 
-        Assert.True(scene.RemoveEntity(entity));
+        Assert.True(scene.RemoveObject(entity));
         Assert.Equal(new IEntity[] { entity }, removed);
 
-        Assert.False(scene.RemoveEntity(entity));
+        Assert.False(scene.RemoveObject(entity));
         Assert.Single(removed);
     }
 
@@ -81,12 +81,12 @@ public class SceneTests
     {
         var (scene, _) = NewAttachedScene();
         var entity = new TestEntity(maxHP: 5);
-        scene.AddEntity(entity);
+        scene.AddObject(entity);
 
         entity.Health.HP = 0;
         scene.Update(0.016);
 
-        Assert.DoesNotContain(entity, scene.Entities);
+        Assert.DoesNotContain(entity, scene.Objects);
         Assert.Equal(0, entity.UpdateCount);
     }
 
@@ -98,8 +98,8 @@ public class SceneTests
         var entity = new TestEntity(maxHP: 5);
 
         Assert.Null(scene.GamePlay);
-        Assert.True(scene.AddEntity(entity));
-        Assert.True(scene.RemoveEntity(entity));
+        Assert.True(scene.AddObject(entity));
+        Assert.True(scene.RemoveObject(entity));
     }
 
     [Fact]
@@ -108,12 +108,12 @@ public class SceneTests
         // 清扫只依赖实体自身状态，与有没有事件总线无关。
         var scene = new CommonScene();
         var entity = new TestEntity(maxHP: 5);
-        scene.AddEntity(entity);
+        scene.AddObject(entity);
 
         entity.Health.HP = 0;
         scene.Update(0.016);
 
-        Assert.DoesNotContain(entity, scene.Entities);
+        Assert.DoesNotContain(entity, scene.Objects);
     }
 
     [Fact]
@@ -124,7 +124,7 @@ public class SceneTests
         gamePlay.EventBus.Subscribe<EntityEvent>(entityEvents.Add);
 
         var entity = new TestEntity(maxHP: 5);
-        scene.AddEntity(entity);
+        scene.AddObject(entity);
 
         Assert.IsType<EntityAddedEvent>(Assert.Single(entityEvents));
     }
@@ -137,8 +137,8 @@ public class SceneTests
         gamePlay.EventBus.Subscribe<GamePlayEvent>(events.Add);
 
         var entity = new TestEntity(maxHP: 5);
-        scene.AddEntity(entity);
-        scene.RemoveEntity(entity);
+        scene.AddObject(entity);
+        scene.RemoveObject(entity);
 
         // 实体事件如今挂在 GamePlayEvent 这个统一基类下，按基类订阅即可拿到全部游戏事件。
         Assert.Collection(events,
@@ -158,7 +158,7 @@ public class SceneTests
         gamePlay.EventBus.Subscribe<EntityDiedEvent>(e => died.Add(e.Entity));
 
         var entity = new TestEntity(maxHP: 5);
-        scene.AddEntity(entity);
+        scene.AddObject(entity);
         entityEvents.Clear(); // 丢弃加入事件
 
         entity.Health.HP = 0;
@@ -177,13 +177,13 @@ public class SceneTests
         var (scene, _) = NewAttachedScene();
         var victim = new TestEntity(maxHP: 5);
         var killer = new TestEntity(maxHP: 5) { DoUpdateCallback = _ => victim.Health.HP = 0 };
-        scene.AddEntity(victim);
-        scene.AddEntity(killer);
+        scene.AddObject(victim);
+        scene.AddObject(killer);
 
         scene.Update(0.016);
 
-        Assert.DoesNotContain(victim, scene.Entities);
-        Assert.Contains(killer, scene.Entities);
+        Assert.DoesNotContain(victim, scene.Objects);
+        Assert.Contains(killer, scene.Objects);
     }
 
     [Fact]
@@ -191,10 +191,10 @@ public class SceneTests
     {
         var (scene, gamePlay) = NewAttachedScene();
         var stillPresentWhenNotified = true;
-        gamePlay.EventBus.Subscribe<EntityDiedEvent>(e => stillPresentWhenNotified = scene.Entities.Contains(e.Entity));
+        gamePlay.EventBus.Subscribe<EntityDiedEvent>(e => stillPresentWhenNotified = scene.Objects.Contains(e.Entity));
 
         var entity = new TestEntity(maxHP: 5);
-        scene.AddEntity(entity);
+        scene.AddObject(entity);
 
         entity.Health.HP = 0;
         scene.Update(0.016);
@@ -207,12 +207,12 @@ public class SceneTests
     {
         var (scene, _) = NewAttachedScene();
         var latecomer = new TestEntity(maxHP: 5);
-        var adder = new TestEntity(maxHP: 5) { DoUpdateCallback = _ => scene.AddEntity(latecomer) };
-        scene.AddEntity(adder);
+        var adder = new TestEntity(maxHP: 5) { DoUpdateCallback = _ => scene.AddObject(latecomer) };
+        scene.AddObject(adder);
 
         scene.Update(0.016);
 
-        Assert.Contains(latecomer, scene.Entities);
+        Assert.Contains(latecomer, scene.Objects);
         Assert.Equal(0, latecomer.UpdateCount);
     }
 
@@ -221,13 +221,13 @@ public class SceneTests
     {
         var (scene, _) = NewAttachedScene();
         var victim = new TestEntity(maxHP: 5);
-        var remover = new TestEntity(maxHP: 5) { DoUpdateCallback = _ => scene.RemoveEntity(victim) };
-        scene.AddEntity(victim);
-        scene.AddEntity(remover);
+        var remover = new TestEntity(maxHP: 5) { DoUpdateCallback = _ => scene.RemoveObject(victim) };
+        scene.AddObject(victim);
+        scene.AddObject(remover);
 
         scene.Update(0.016);
 
-        Assert.DoesNotContain(victim, scene.Entities);
+        Assert.DoesNotContain(victim, scene.Objects);
         Assert.Equal(1, remover.UpdateCount);
     }
 }

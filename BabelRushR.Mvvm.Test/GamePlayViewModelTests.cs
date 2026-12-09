@@ -44,7 +44,7 @@ public class GamePlayViewModelTests
         var viewModel = new GamePlayViewModel(gamePlay);
 
         viewModel.Dispose();
-        gamePlay.Scene.AddEntity(new TestEntity(maxHP: 5));
+        gamePlay.Scene.AddObject(new TestEntity(maxHP: 5));
 
         // Dispose 会把场景 VM 连同里面的实体 VM 一起放空，之后场景再变也不反应
         Assert.Empty(viewModel.Scene.Entities);
@@ -186,7 +186,7 @@ public class GamePlayViewModelTests
     private static CommonScene NewScene(TestEntity entity)
     {
         var scene = new CommonScene();
-        scene.AddEntity(entity);
+        scene.AddObject(entity);
         return scene;
     }
 }

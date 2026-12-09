@@ -23,7 +23,7 @@ public class SceneViewModelTests
     {
         var scene = NewScene();
         var entity = new TestEntity(maxHP: 5);
-        scene.AddEntity(entity);
+        scene.AddObject(entity);
 
         var viewModel = new SceneViewModel(scene);
 

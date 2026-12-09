@@ -88,7 +88,7 @@ public sealed class CommonLevel(LevelMap map) : ObservableObject, ILevel
             if (content.Content is not IEntity entity)
                 throw new NotSupportedException("Scene does not support non-entity room content yet.");
 
-            if (!seen.Add(entity) || gamePlay.Scene.Entities.Contains(entity))
+            if (!seen.Add(entity) || gamePlay.Scene.Objects.Contains(entity))
                 throw new InvalidOperationException("Room content is already present in the scene.");
 
             entities.Add(entity);
@@ -100,7 +100,7 @@ public sealed class CommonLevel(LevelMap map) : ObservableObject, ILevel
         {
             var (content, contentStart) = contents[i];
             content.Content.Position    = contentStart + content.Offset;
-            if (!gamePlay.Scene.AddEntity(entities[i]))
+            if (!gamePlay.Scene.AddObject(entities[i]))
                 throw new InvalidOperationException("Room content is already present in the scene.");
         }
 
