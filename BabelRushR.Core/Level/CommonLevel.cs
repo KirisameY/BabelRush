@@ -1,6 +1,7 @@
 using BabelRushR.Core.Common;
 using BabelRushR.Core.Entity;
 using BabelRushR.Core.GamePlay;
+using BabelRushR.Core.Scenery.Objects;
 
 using KirisameY.NotifiableCollections.Collections;
 
@@ -81,17 +82,14 @@ public sealed class CommonLevel(LevelMap map) : ObservableObject, ILevel
         }
 
         // 先校验全部内容再改动状态，避免生成到一半失败时留下半个房间。
-        var entities = new List<IEntity>(contents.Count);
-        var seen = new HashSet<IEntity>();
+        var sceneObjs = new List<ISceneObject>(contents.Count);
+        var seen = new HashSet<ISceneObject>();
         foreach (var (content, _) in contents)
         {
-            if (content.Content is not IEntity entity)
-                throw new NotSupportedException("Scene does not support non-entity room content yet.");
-
-            if (!seen.Add(entity) || gamePlay.Scene.Objects.Contains(entity))
+            if (!seen.Add(content.Content) || gamePlay.Scene.Objects.Contains(content.Content))
                 throw new InvalidOperationException("Room content is already present in the scene.");
 
-            entities.Add(entity);
+            sceneObjs.Add(content.Content);
         }
 
         foreach (var node in chain) _placedNodes.Add(node);
@@ -100,7 +98,7 @@ public sealed class CommonLevel(LevelMap map) : ObservableObject, ILevel
         {
             var (content, contentStart) = contents[i];
             content.Content.Position    = contentStart + content.Offset;
-            if (!gamePlay.Scene.AddObject(entities[i]))
+            if (!gamePlay.Scene.AddObject(sceneObjs[i]))
                 throw new InvalidOperationException("Room content is already present in the scene.");
         }
 

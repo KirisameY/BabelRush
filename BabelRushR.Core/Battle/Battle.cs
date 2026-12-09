@@ -3,6 +3,7 @@
 using BabelRushR.Core.Common;
 using BabelRushR.Core.Entity;
 using BabelRushR.Core.GamePlay;
+using BabelRushR.Core.Scenery.Objects;
 
 using KirisameY.NotifiableCollections.Collections;
 
@@ -18,7 +19,7 @@ public sealed class Battle : ObservableObject
     public Battle(IGamePlay gamePlay)
     {
         _gamePlay = gamePlay;
-        gamePlay.EventBus.Subscribe<EntityRemovedEvent>(OnEntityRemoved);
+        gamePlay.EventBus.Subscribe<SceneObjectRemovedFromSceneEvent>(OnSceneObjectRemovedFromScene);
         gamePlay.EventBus.Subscribe<GamePlaySceneReplacedEvent>(OnSceneReplaced);
     }
 
@@ -83,7 +84,11 @@ public sealed class Battle : ObservableObject
 
     #region Event Handlers
 
-    private void OnEntityRemoved(EntityRemovedEvent e) => TryLeaveBattle(e.Entity);
+    private void OnSceneObjectRemovedFromScene(SceneObjectRemovedFromSceneEvent e)
+    {
+        if (e.Object is IEntity entity)
+            TryLeaveBattle(entity);
+    }
 
     private void OnSceneReplaced(GamePlaySceneReplacedEvent e)
     {
