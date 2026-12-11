@@ -13,7 +13,7 @@ namespace BabelRushR.Mvvm.ViewModels;
 ///     与 Core 一一对应，实例由 <see cref="SceneViewModel"/> 独占创建与释放，
 ///     以保证同一个实体在整棵 VM 树里只有一份代理。
 /// </remarks>
-public sealed class EntityViewModel(IEntity entity) : ViewModelBase<EntityViewModel>(entity, Reactions)
+public sealed class EntityViewModel(IEntity entity) : SceneObjectViewModel(entity)
 {
     /// <summary>
     ///     Core 属性名 → 该变化引发的更新与需要一并通知的属性名。
@@ -25,8 +25,7 @@ public sealed class EntityViewModel(IEntity entity) : ViewModelBase<EntityViewMo
     private static readonly PropertyChangeReactor<EntityViewModel> Reactions = new(
         new Dictionary<string, (ImmutableArray<Action<EntityViewModel>> Updates, ImmutableArray<string> Notifications)>
         {
-            [nameof(IEntity.IsAlive)]  = ([], [nameof(IsAlive)]),
-            [nameof(IEntity.Position)] = ([], [nameof(Position)]),
+            [nameof(IEntity.IsAlive)] = ([], [nameof(IsAlive)]),
         }.ToFrozenDictionary()
     );
 
@@ -36,5 +35,9 @@ public sealed class EntityViewModel(IEntity entity) : ViewModelBase<EntityViewMo
 
     public bool IsAlive => entity.IsAlive;
 
-    public double Position => entity.Position;
+    protected override void React(string? propertyName)
+    {
+        base.React(propertyName);
+        Reactions.Forward(propertyName, this, OnPropertyChanged);
+    }
 }

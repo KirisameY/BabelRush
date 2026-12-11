@@ -34,7 +34,7 @@ public class GamePlayViewModelTests
         var playerViewModel = viewModel.Scene.Find(gamePlay.PlayerState.PCEntity);
 
         Assert.NotNull(playerViewModel);
-        Assert.Same(playerViewModel, Assert.Single(viewModel.Scene.Entities));
+        Assert.Same(playerViewModel, Assert.Single(viewModel.Scene.Objects));
     }
 
     [Fact]
@@ -47,7 +47,7 @@ public class GamePlayViewModelTests
         gamePlay.Scene.AddObject(new TestEntity(maxHP: 5));
 
         // Dispose 会把场景 VM 连同里面的实体 VM 一起放空，之后场景再变也不反应
-        Assert.Empty(viewModel.Scene.Entities);
+        Assert.Empty(viewModel.Scene.Objects);
     }
 
     [Fact]
@@ -87,6 +87,8 @@ public class GamePlayViewModelTests
         var oldSceneViewModel = viewModel.Scene;
         var oldPlayerViewModel = oldSceneViewModel.Find(player)!;
 
+        // 同一个实体同一时刻只能属于一个场景：换场景前先从旧场景摘下来。
+        gamePlay.Scene.RemoveObject(player);
         gamePlay.Scene = NewScene(player);
 
         Assert.NotSame(oldSceneViewModel, viewModel.Scene);
@@ -95,7 +97,7 @@ public class GamePlayViewModelTests
 
         var oldNotified = NotificationRecorder.PropertyNames(oldPlayerViewModel);
         var newNotified = NotificationRecorder.PropertyNames(viewModel.Scene.Find(player)!);
-        player.Health.HP = 3;
+        player.Health.HP = 0;
 
         // 旧树已被拆干净，新树接着跟
         Assert.Empty(oldNotified);
@@ -128,6 +130,8 @@ public class GamePlayViewModelTests
         var gamePlay = NewTestGamePlay(player);
         var viewModel = new GamePlayViewModel(gamePlay);
 
+        // 同一个实体同一时刻只能属于一个场景：换场景前先从旧场景摘下来。
+        gamePlay.Scene.RemoveObject(player);
         gamePlay.Scene = NewScene(player);
         var playerViewModel = viewModel.Scene.Find(player)!;
         var notified = NotificationRecorder.PropertyNames(playerViewModel);

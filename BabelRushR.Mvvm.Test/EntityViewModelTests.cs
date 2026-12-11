@@ -21,7 +21,7 @@ public class EntityViewModelTests
     }
 
     [Fact]
-    public void HP_Change_Notifies_IsAlive()
+    public void HP_Change_Without_An_Alive_Flip_Does_Not_Notify_IsAlive()
     {
         var entity = new TestEntity(maxHP: 10);
         entity.Health.HP = 5;
@@ -30,8 +30,9 @@ public class EntityViewModelTests
 
         entity.Health.HP = 3;
 
+        // IsAlive 是派生值，只在真正翻转时通知；这里 5 → 3 仍是存活。
         Assert.True(viewModel.IsAlive);
-        Assert.Contains(nameof(EntityViewModel.IsAlive), notified);
+        Assert.DoesNotContain(nameof(EntityViewModel.IsAlive), notified);
     }
 
     [Fact]

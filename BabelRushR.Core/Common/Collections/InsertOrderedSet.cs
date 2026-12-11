@@ -1,4 +1,4 @@
-﻿using System.Collections;
+using System.Collections;
 using System.Diagnostics.CodeAnalysis;
 
 using KirisameY.GenericUtils;
@@ -6,16 +6,27 @@ using KirisameY.Relinq.Extensions;
 
 namespace BabelRushR.Core.Common.Collections;
 
-public class InsertOrderedSet<T>(EqualityComparer<T>? comparer = null) : ISet<T>
+public class InsertOrderedSet<T> : ISet<T>
 {
-    private readonly Dictionary<Optional<T>, LinkedListNode<T>> _dictionary = new(EqualityComparer<Optional<T>>.Create((x, y) => (x, y) switch
-    {
-        ({ HasValue: false }, { HasValue: false })                             => true,
-        ({ HasValue: true, Value: var vx }, { HasValue: true, Value: var vy }) => (comparer ?? EqualityComparer<T>.Default).Equals(vx, vy),
-        (_, _)                                                                 => false
-    }));
+    private readonly EqualityComparer<T> _comparer;
+    private readonly Dictionary<Optional<T>, LinkedListNode<T>> _dictionary;
     private readonly LinkedList<T> _linkedList = [];
     private readonly Lock _lock = new();
+
+    public InsertOrderedSet(EqualityComparer<T>? comparer = null)
+    {
+        _comparer = comparer ?? EqualityComparer<T>.Default;
+        _dictionary = new(EqualityComparer<Optional<T>>.Create(
+            (x, y) => (x, y) switch
+            {
+                ({ HasValue: false }, { HasValue: false })                             => true,
+                ({ HasValue: true, Value: var vx }, { HasValue: true, Value: var vy }) => _comparer.Equals(vx, vy),
+                (_, _)                                                                 => false
+            },
+            // 与上面的相等规则保持一致：无值统一用 0，有值用元素自己的杂凑。
+            optional => optional.HasValue ? _comparer.GetHashCode(optional.Value!) : 0
+        ));
+    }
 
     public IEnumerator<T> GetEnumerator() => _linkedList.GetEnumerator();
 
@@ -48,7 +59,7 @@ public class InsertOrderedSet<T>(EqualityComparer<T>? comparer = null) : ISet<T>
         lock (_lock)
         {
             _found.Clear();
-            foreach (var e in other.Distinct(comparer))
+            foreach (var e in other.Distinct(_comparer))
             {
                 if (_dictionary.ContainsKey(Optional.FromNullable(e))) _found.Add(e);
                 sum++;
@@ -64,7 +75,7 @@ public class InsertOrderedSet<T>(EqualityComparer<T>? comparer = null) : ISet<T>
         uint sum = 0;
         lock (_lock)
         {
-            foreach (var e in other.Distinct(comparer))
+            foreach (var e in other.Distinct(_comparer))
             {
                 if (!_dictionary.ContainsKey(Optional.FromNullable(e))) return false;
                 sum++;
@@ -79,7 +90,7 @@ public class InsertOrderedSet<T>(EqualityComparer<T>? comparer = null) : ISet<T>
         lock (_lock)
         {
             _found.Clear();
-            foreach (var e in other.Distinct(comparer))
+            foreach (var e in other.Distinct(_comparer))
             {
                 if (_dictionary.ContainsKey(Optional.FromNullable(e))) _found.Add(e);
             }
@@ -92,7 +103,7 @@ public class InsertOrderedSet<T>(EqualityComparer<T>? comparer = null) : ISet<T>
     {
         lock (_lock)
         {
-            foreach (var e in other.Distinct(comparer))
+            foreach (var e in other.Distinct(_comparer))
             {
                 if (!_dictionary.ContainsKey(Optional.FromNullable(e))) return false;
             }
@@ -117,7 +128,7 @@ public class InsertOrderedSet<T>(EqualityComparer<T>? comparer = null) : ISet<T>
         uint sum = 0;
         lock (_lock)
         {
-            foreach (var e in other.Distinct(comparer))
+            foreach (var e in other.Distinct(_comparer))
             {
                 if (!_dictionary.ContainsKey(Optional.FromNullable(e))) return false;
                 sum++;
@@ -131,7 +142,7 @@ public class InsertOrderedSet<T>(EqualityComparer<T>? comparer = null) : ISet<T>
     {
         lock (_lock)
         {
-            foreach (var e in other.Distinct(comparer))
+            foreach (var e in other.Distinct(_comparer))
             {
                 if (!AddCore(e)) RemoveCore(e);
             }
@@ -163,7 +174,7 @@ public class InsertOrderedSet<T>(EqualityComparer<T>? comparer = null) : ISet<T>
     private bool AddCore(T item)
     {
         var opt = Optional.FromNullable(item);
-        if (!_dictionary.ContainsKey(opt)) return false;
+        if (_dictionary.ContainsKey(opt)) return false;
         var n = _linkedList.AddLast(item);
         _dictionary.Add(opt, n);
         return true;
@@ -191,7 +202,7 @@ public class InsertOrderedSet<T>(EqualityComparer<T>? comparer = null) : ISet<T>
         {
             foreach (var item in _linkedList)
             {
-                array[i] = item;
+                array[i++] = item;
             }
         }
     }

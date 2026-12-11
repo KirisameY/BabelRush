@@ -40,6 +40,10 @@ public partial class TestGamePlay : Node
     {
         LoadContents();
 
+        // 两张分发表都必须在第一个 VM / 场景节点出现之前冻结。
+        SceneObjectViewModels.Initialize();
+        SceneObjectViews.Initialize();
+
         _gamePlay = CommonGamePlay.Create((ulong)Random.Shared.NextInt64(), new TestEntity(maxHP: 30));
 
         _viewModel                                  = new GamePlayViewModel(_gamePlay);
