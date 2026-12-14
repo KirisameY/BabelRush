@@ -30,7 +30,7 @@ public static class L10nAssetRedirectionLoader
         }
         catch (TomlException e)
         {
-            Logger.ZLogError($"Error while loading translation in pack {packName}, file {filePath}: {e.Message}");
+            Logger.ZLogError(e, $"Error while loading translation in pack {packName:@PackName}, file {filePath:@FilePath}: {e.Message}");
         }
     }
 }

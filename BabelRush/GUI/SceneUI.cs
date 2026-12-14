@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 
 using BabelRushR.Game.Binding;
 using BabelRushR.Mvvm.ViewModels;
@@ -16,6 +17,7 @@ namespace BabelRushR.Game.GUI;
 ///     场景的视图节点：以 <see cref="ICollection{T}"/> 的身份承载场景里的物件节点，
 ///     内容由 <see cref="SceneViewModel.Objects"/> 经数据绑定驱动。
 /// </summary>
+[SuppressMessage("ReSharper", "ClassCannotBeInstantiated")]
 public partial class SceneUI : Node2D, ISimpleCollectionObserver<SceneObjectViewModel>
 {
     #region Scene & Lifetime

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 
 using BabelRushR.Game.Binding;
 using BabelRushR.Game.GUI.Cards;
@@ -20,6 +21,7 @@ namespace BabelRushR.Game.GUI.Hand;
 ///     布局、Tween 与鼠标交互在 <c>HandCardsUI.Presentation.cs</c> 分部里；本文件只保留场景生命周期、
 ///     数据绑定和集合增删这些与其它 UI 节点一致的部分。
 /// </remarks>
+[SuppressMessage("ReSharper", "ClassCannotBeInstantiated")]
 public partial class HandCardsUI : Control, ISimpleListObserver<CardViewModel>
 {
     #region Scene & Lifetime

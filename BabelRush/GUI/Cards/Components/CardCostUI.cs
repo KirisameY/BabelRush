@@ -1,7 +1,10 @@
-﻿using Godot;
+﻿using System.Diagnostics.CodeAnalysis;
+
+using Godot;
 
 namespace BabelRushR.Game.GUI.Cards.Components;
 
+[SuppressMessage("ReSharper", "ClassCannotBeInstantiated")]
 public partial class CardCostUI : Control
 {
     #region Scene & Lifetime

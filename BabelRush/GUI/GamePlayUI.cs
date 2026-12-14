@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 
 using BabelRushR.Game.Binding;
 using BabelRushR.Game.GUI.Hand;
@@ -59,10 +60,10 @@ public partial class GamePlayUI : Node
 
         _binds.AddRange(
             DataBinding.Binder.BindPropertyOneWay(
-                viewModel, vm => vm.Time, this, ui => ui.TimeLabel.Text, t => t.ToString("F2")
+                viewModel, vm => vm.Time, this, ui => ui.TimeLabel.Text, t => t.ToString("F2", CultureInfo.InvariantCulture)
             ),
             DataBinding.Binder.BindPropertyOneWay(
-                viewModel, vm => vm.DeltaTime, this, ui => ui.DeltaTimeLabel.Text, t => t.ToString("F3")
+                viewModel, vm => vm.DeltaTime, this, ui => ui.DeltaTimeLabel.Text, t => t.ToString("F3", CultureInfo.InvariantCulture)
             ),
             // Scene 被换掉时由这条自己推过去；SceneUI 会在它自己的 ViewModel setter 里重接集合绑定。
             DataBinding.Binder.BindPropertyOneWay(

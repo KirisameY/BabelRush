@@ -14,7 +14,7 @@ public abstract class EntityBase(int maxHP) : SceneObjectBase, IEntity
 
     public IEntityHealth Health => field ??=
         new CommonEntityHealth(maxHP)
-           .WithUpdatedHandler((_, args) => DetermineAlive());
+           .WithUpdatedHandler((_, _) => DetermineAlive());
 
     public bool IsAlive
     {

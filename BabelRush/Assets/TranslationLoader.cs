@@ -1,5 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.IO;
 
 using BabelRushR.Core.Common;
@@ -30,7 +29,7 @@ public static class TranslationLoader
         }
         catch (TomlException e)
         {
-            Logger.ZLogError($"Error while loading translation in pack {packName}, file {filePath}: {e.Message}");
+            Logger.ZLogError(e, $"Error while loading translation in pack {packName:@PackName}, file {filePath:@FilePath}: {e.Message}");
             return;
         }
         if (table.TryGetValue("$namespace", out var ns) && ns is string nst) packName = nst;

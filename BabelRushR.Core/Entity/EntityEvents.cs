@@ -1,5 +1,4 @@
-﻿using BabelRushR.Core.GamePlay;
-using BabelRushR.Core.Scenery.Objects;
+﻿using BabelRushR.Core.Scenery.Objects;
 
 namespace BabelRushR.Core.Entity;
 

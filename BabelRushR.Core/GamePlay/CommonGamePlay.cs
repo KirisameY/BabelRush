@@ -8,7 +8,6 @@ using BabelRushR.Core.Scenery;
 
 using KirisameY.EventBus;
 using KirisameY.EventBus.Bus;
-using KirisameY.Randomizer;
 
 namespace BabelRushR.Core.GamePlay;
 

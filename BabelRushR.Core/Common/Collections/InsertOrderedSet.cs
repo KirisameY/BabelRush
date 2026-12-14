@@ -6,17 +6,16 @@ using KirisameY.Relinq.Extensions;
 
 namespace BabelRushR.Core.Common.Collections;
 
-public class InsertOrderedSet<T> : ISet<T>
+public class InsertOrderedSet<T>(EqualityComparer<T>? comparer = null) : ISet<T>
 {
-    private readonly EqualityComparer<T> _comparer;
-    private readonly Dictionary<Optional<T>, LinkedListNode<T>> _dictionary;
-    private readonly LinkedList<T> _linkedList = [];
+    private readonly EqualityComparer<T> _comparer = comparer ?? EqualityComparer<T>.Default;
+
     private readonly Lock _lock = new();
 
-    public InsertOrderedSet(EqualityComparer<T>? comparer = null)
-    {
-        _comparer = comparer ?? EqualityComparer<T>.Default;
-        _dictionary = new(EqualityComparer<Optional<T>>.Create(
+    private readonly LinkedList<T> _linkedList = [];
+
+    private Dictionary<Optional<T>, LinkedListNode<T>> Dictionary => field ??= new(
+        EqualityComparer<Optional<T>>.Create(
             (x, y) => (x, y) switch
             {
                 ({ HasValue: false }, { HasValue: false })                             => true,
@@ -25,8 +24,8 @@ public class InsertOrderedSet<T> : ISet<T>
             },
             // 与上面的相等规则保持一致：无值统一用 0，有值用元素自己的杂凑。
             optional => optional.HasValue ? _comparer.GetHashCode(optional.Value!) : 0
-        ));
-    }
+        )
+    );
 
     public IEnumerator<T> GetEnumerator() => _linkedList.GetEnumerator();
 
@@ -45,7 +44,7 @@ public class InsertOrderedSet<T> : ISet<T>
     {
         lock (_lock)
         {
-            var s = _dictionary.Keys.Select(s => s.HasValue ? s.Value : default!).ToHashSet();
+            var s = Dictionary.Keys.Select(s => s.HasValue ? s.Value : default!).ToHashSet();
             other.ForEach(e => s.Remove(e));
             ExceptWith(s);
         }
@@ -61,11 +60,11 @@ public class InsertOrderedSet<T> : ISet<T>
             _found.Clear();
             foreach (var e in other.Distinct(_comparer))
             {
-                if (_dictionary.ContainsKey(Optional.FromNullable(e))) _found.Add(e);
+                if (Dictionary.ContainsKey(Optional.FromNullable(e))) _found.Add(e);
                 sum++;
             }
-            if (_found.Count < _dictionary.Count) return false;
-            if (sum == _dictionary.Count) return false;
+            if (_found.Count < Dictionary.Count) return false;
+            if (sum == Dictionary.Count) return false;
         }
         return true;
     }
@@ -77,10 +76,10 @@ public class InsertOrderedSet<T> : ISet<T>
         {
             foreach (var e in other.Distinct(_comparer))
             {
-                if (!_dictionary.ContainsKey(Optional.FromNullable(e))) return false;
+                if (!Dictionary.ContainsKey(Optional.FromNullable(e))) return false;
                 sum++;
             }
-            if (sum == _dictionary.Count) return false;
+            if (sum == Dictionary.Count) return false;
         }
         return true;
     }
@@ -92,9 +91,9 @@ public class InsertOrderedSet<T> : ISet<T>
             _found.Clear();
             foreach (var e in other.Distinct(_comparer))
             {
-                if (_dictionary.ContainsKey(Optional.FromNullable(e))) _found.Add(e);
+                if (Dictionary.ContainsKey(Optional.FromNullable(e))) _found.Add(e);
             }
-            if (_found.Count < _dictionary.Count) return false;
+            if (_found.Count < Dictionary.Count) return false;
         }
         return true;
     }
@@ -105,7 +104,7 @@ public class InsertOrderedSet<T> : ISet<T>
         {
             foreach (var e in other.Distinct(_comparer))
             {
-                if (!_dictionary.ContainsKey(Optional.FromNullable(e))) return false;
+                if (!Dictionary.ContainsKey(Optional.FromNullable(e))) return false;
             }
         }
         return true;
@@ -117,7 +116,7 @@ public class InsertOrderedSet<T> : ISet<T>
         {
             foreach (var e in other)
             {
-                if (_dictionary.ContainsKey(Optional.FromNullable(e))) return true;
+                if (Dictionary.ContainsKey(Optional.FromNullable(e))) return true;
             }
         }
         return false;
@@ -130,10 +129,10 @@ public class InsertOrderedSet<T> : ISet<T>
         {
             foreach (var e in other.Distinct(_comparer))
             {
-                if (!_dictionary.ContainsKey(Optional.FromNullable(e))) return false;
+                if (!Dictionary.ContainsKey(Optional.FromNullable(e))) return false;
                 sum++;
             }
-            if (sum != _dictionary.Count) return false;
+            if (sum != Dictionary.Count) return false;
         }
         return true;
     }
@@ -174,9 +173,9 @@ public class InsertOrderedSet<T> : ISet<T>
     private bool AddCore(T item)
     {
         var opt = Optional.FromNullable(item);
-        if (_dictionary.ContainsKey(opt)) return false;
+        if (Dictionary.ContainsKey(opt)) return false;
         var n = _linkedList.AddLast(item);
-        _dictionary.Add(opt, n);
+        Dictionary.Add(opt, n);
         return true;
     }
 
@@ -184,7 +183,7 @@ public class InsertOrderedSet<T> : ISet<T>
     {
         lock (_lock)
         {
-            _dictionary.Clear();
+            Dictionary.Clear();
             _linkedList.Clear();
         }
     }
@@ -192,7 +191,7 @@ public class InsertOrderedSet<T> : ISet<T>
     public bool Contains(T item)
     {
         // ReSharper disable once InconsistentlySynchronizedField
-        return _dictionary.ContainsKey(Optional.FromNullable(item));
+        return Dictionary.ContainsKey(Optional.FromNullable(item));
     }
 
     public void CopyTo(T[] array, int arrayIndex)
@@ -218,12 +217,12 @@ public class InsertOrderedSet<T> : ISet<T>
     [SuppressMessage("ReSharper", "InconsistentlySynchronizedField")]
     private bool RemoveCore(T item)
     {
-        if (!_dictionary.Remove(Optional.FromNullable(item), out var n)) return false;
+        if (!Dictionary.Remove(Optional.FromNullable(item), out var n)) return false;
         _linkedList.Remove(n);
         return true;
     }
 
     // ReSharper disable once InconsistentlySynchronizedField
-    public int Count => _dictionary.Count;
+    public int Count => Dictionary.Count;
     public bool IsReadOnly => false;
 }

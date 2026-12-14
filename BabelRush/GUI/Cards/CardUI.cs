@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 
 using BabelRushR.Game.Assets;
 using BabelRushR.Game.GUI.Cards.Components;
@@ -13,6 +14,7 @@ using static BabelRushR.Game.Binding.DataBinding;
 
 namespace BabelRushR.Game.GUI.Cards;
 
+[SuppressMessage("ReSharper", "ClassCannotBeInstantiated")]
 public partial class CardUI : Button
 {
     #region Scene & Lifetime

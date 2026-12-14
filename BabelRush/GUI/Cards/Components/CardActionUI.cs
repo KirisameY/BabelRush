@@ -1,6 +1,6 @@
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 
-using BabelRushR.Game.Binding;
 using BabelRushR.Mvvm.ViewModels;
 
 using Godot;
@@ -12,6 +12,7 @@ using static BabelRushR.Game.Binding.DataBinding;
 
 namespace BabelRushR.Game.GUI.Cards.Components;
 
+[SuppressMessage("ReSharper", "ClassCannotBeInstantiated")]
 public partial class CardActionUI : Control
 {
     #region Scene & Lifetime

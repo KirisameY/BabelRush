@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 
 using BabelRushR.Game.Binding;
 using BabelRushR.Game.GUI.Entities.Components;
@@ -10,6 +11,7 @@ using KirisameY.BindingBridge;
 
 namespace BabelRushR.Game.GUI.Entities;
 
+[SuppressMessage("ReSharper", "ClassCannotBeInstantiated")]
 public partial class EntityUI : Node2D
 {
     #region Scene & Lifetime

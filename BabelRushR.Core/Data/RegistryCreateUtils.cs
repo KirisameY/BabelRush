@@ -16,7 +16,7 @@ public static class RegistryCreateUtils
 
     public static Func<RegKey, T> CreateFallback<T>(Func<RegKey, T> getter, ILogger logger, string registryName) => key =>
     {
-        logger.ZLogWarning($"{registryName} {key} not found in registry, fallback value used.");
+        logger.ZLogWarning($"{registryName:@RegistryName} {key:@Key} not found in registry, fallback value used");
         return getter.Invoke(key);
     };
 

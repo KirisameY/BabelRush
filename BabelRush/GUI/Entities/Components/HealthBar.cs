@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 
 using BabelRushR.Game.Binding;
 using BabelRushR.Mvvm.ViewModels;
@@ -9,6 +10,7 @@ using KirisameY.BindingBridge;
 
 namespace BabelRushR.Game.GUI.Entities.Components;
 
+[SuppressMessage("ReSharper", "ClassCannotBeInstantiated")]
 public partial class HealthBar : Node2D
 {
     #region Scene & Lifetime

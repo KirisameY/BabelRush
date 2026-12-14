@@ -1,6 +1,4 @@
-﻿using System.Collections;
-
-namespace BabelRushR.Core.Level;
+﻿namespace BabelRushR.Core.Level;
 
 public class LevelMapBuilder(IRoomDefinition startRoomDefinition, MapPosition startRoomPosition)
 {

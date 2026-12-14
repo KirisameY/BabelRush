@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 
 using BabelRushR.Game.Binding;
 using BabelRushR.Mvvm.ViewModels;
@@ -12,6 +13,7 @@ using KirisameY.NotifiableCollections.Collections;
 
 namespace BabelRushR.Game.GUI.Cards.Components;
 
+[SuppressMessage("ReSharper", "ClassCannotBeInstantiated")]
 public partial class CardActionsUI : Control, ISimpleListObserver<EntityActionViewModel>
 {
     #region Lifetime

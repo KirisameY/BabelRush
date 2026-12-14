@@ -29,7 +29,7 @@ public abstract class TomlDataRegistrant<T>(UPath path, Func<T, RegKey> idGetter
             catch (TomlException e)
             {
                 logger.ZLogError(
-                    $"Exception when deserializing toml data in file {tomlFile.Path} of pack {packNameSpace}: {e.Message}"
+                    $"Exception when deserializing toml data in file {tomlFile.Path} of pack {packNameSpace:@PackID}: {e.Message}"
                 );
                 return [];
             }

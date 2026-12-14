@@ -194,7 +194,7 @@ public static class ContentsLoaderManager
 
         try
         {
-            Logger.ZLogInformation($"{packs.Count} packs found.");
+            Logger.ZLogInformation($"{packs.Count} packs found");
             var packsWithMeta = ResolveMetaData(packs);
 
             progress.Report(["validating_dependencies"]);
@@ -216,7 +216,7 @@ public static class ContentsLoaderManager
             foreach (var (packPath, packFs, meta) in sortedPacks)
             {
                 progress.Report(["loading_pack_data", meta.PackId]);
-                Logger.ZLogInformation($"Loading data in pack {meta.PackId}({packPath}).");
+                Logger.ZLogInformation($"Loading data in pack {meta.PackId}({packPath:@PackPath})");
                 foreach (var (path, loader) in Loaders)
                 {
                     if (packFs.TryGetFileSystemEntry(path) is not { } entry) continue;
@@ -224,14 +224,13 @@ public static class ContentsLoaderManager
                 }
             }
 
-            Logger.ZLogInformation($"{sortedPacks.Count} packs loaded: "
-                                 + $"{sortedPacks.Select(p => $"\n    [{p.Meta.PackId}] {p.Meta.Version}")}");
-            Logger.ZLogInformation($"Loading done, now finalizing.");
+            Logger.ZLogInformation($"{sortedPacks.Count} packs loaded: {sortedPacks.Select(p => $"\n    [{p.Meta.PackId}] {p.Meta.Version}")}");
+            Logger.ZLogInformation($"Loading done, now finalizing");
             progress.Report(["finalizing"]);
         }
         catch (Exception e)
         {
-            Logger.ZLogCritical(e, $"Packs load failed due to exception: {e}");
+            Logger.ZLogCritical(e, $"Packs load failed due to exception: {e:@Exception}");
             throw;
         }
         finally
@@ -253,7 +252,7 @@ public static class ContentsLoaderManager
         foreach (var (_, fs, meta) in packs)
         {
             var ctx = contexts[meta.PackId] = new PackAssemblyLoadContext(
-                meta.PackId, [..meta.Dependencies.Select(d => contexts[d.PackId])]
+                meta.PackId, [.. meta.Dependencies.Select(d => contexts[d.PackId])]
             );
             // 没有 $assemblies 的包是常态，不能把「目录不存在」当成错误。
             if (!fs.DirectoryExists(dllPath)) continue;
@@ -279,7 +278,7 @@ public static class ContentsLoaderManager
         {
             if (!fs.FileExists(metaPath))
             {
-                Logger.ZLogWarning($"Pack at {path} will not be loaded due to it does not have a metadata file (\"/pack.toml\" expected).");
+                Logger.ZLogWarning($"Pack at {path:@Path} will not be loaded due to it does not have a metadata file (\"/pack.toml\" expected)");
                 continue;
             }
             using var metaStream = fs.GetFileEntry(metaPath).Open(FileMode.Open, FileAccess.Read);
@@ -290,10 +289,10 @@ public static class ContentsLoaderManager
             }
             catch (TomlException e)
             {
-                Logger.ZLogError($"Metadata of pack {path} read failed: {e.Message}");
+                Logger.ZLogError($"Metadata of pack {path:@Path} read failed: {e.Message}");
             }
         }
-        return [..result];
+        return [.. result];
     }
 
     private static ImmutableList<(string Path, IFileSystem Fs, PackMetaData Meta)> ValidateDependencies(
@@ -444,7 +443,7 @@ public static class ContentsLoaderManager
 
         // not all packs resolved means there's circular dependencies
         return unsolvedIds.Count == 0
-            ? [..orderedPacks]
+            ? [.. orderedPacks]
             : throw createCircularException(unsolvedIds);
     }
 

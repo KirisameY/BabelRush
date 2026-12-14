@@ -2,6 +2,8 @@ using BabelRushR.Core.Common;
 
 using Microsoft.Extensions.Logging;
 
+using ZLogger;
+
 namespace BabelRushR.Mvvm.Infrastructure;
 
 /// <summary>
@@ -73,9 +75,8 @@ public sealed class TypeDispatch<TSource, TResult>
             // 反向扫描到这里，当前项只可能更宽或与 best 不可比；更宽是正常情况。
             if (_order[i].IsAssignableFrom(_order[best])) continue;
 
-            Logger.LogWarning(
-                "Ambiguous dispatch for '{RuntimeType}': '{First}' and '{Second}' both match; using the first.",
-                runtimeType, _order[best], _order[i]
+            Logger.ZLogWarning(
+                $"Ambiguous dispatch for '{runtimeType:@RuntimeType}': '{_order[best]:@First}' and '{_order[i]:@Second}' both match; using the first"
             );
         }
         return best < 0 ? null : _entries[_order[best]];
@@ -84,19 +85,24 @@ public sealed class TypeDispatch<TSource, TResult>
     private static Type[] BuildOrder(Type[] types)
     {
         // 先按稳定键排序，保证不可比节点之间的相对顺序跨进程一致。
-        types = [.. types
-                     .OrderBy(type => type.Assembly.GetName().Name ?? string.Empty, StringComparer.Ordinal)
-                     .ThenBy(type => type.FullName ?? type.Name, StringComparer.Ordinal)];
+        types =
+        [
+            .. types
+              .OrderBy(type => type.Assembly.GetName().Name ?? string.Empty, StringComparer.Ordinal)
+              .ThenBy(type => type.FullName ?? type.Name, StringComparer.Ordinal)
+        ];
 
         var successors = types.Select(_ => new List<int>()).ToArray();
         var inDegrees = new int[types.Length];
 
         for (var a = 0; a < types.Length; a++)
-        for (var b = 0; b < types.Length; b++)
         {
-            if (a == b || !types[b].IsAssignableFrom(types[a])) continue; // a 比 b 专 → b 必须在 a 前
-            successors[b].Add(a);
-            inDegrees[a]++;
+            for (var b = 0; b < types.Length; b++)
+            {
+                if (a == b || !types[b].IsAssignableFrom(types[a])) continue; // a 比 b 专 → b 必须在 a 前
+                successors[b].Add(a);
+                inDegrees[a]++;
+            }
         }
 
         var ordered = new List<Type>(types.Length);
