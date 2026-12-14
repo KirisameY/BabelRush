@@ -33,7 +33,7 @@ public partial class SceneUI : Node2D, ISimpleCollectionObserver<SceneObjectView
 
     #region Binding
 
-    private readonly Dictionary<SceneObjectViewModel, Node2D> _views = [];
+    private readonly Dictionary<SceneObjectViewModel, SceneObjectUI> _views = [];
     private readonly List<IBindHandle> _binds = [];
 
     public SceneViewModel? ViewModel
@@ -78,7 +78,7 @@ public partial class SceneUI : Node2D, ISimpleCollectionObserver<SceneObjectView
     {
         if (_views.ContainsKey(item)) return;
 
-        if (!SceneObjectViews.TryCreate(item, out var view))
+        if (!SceneObjectViews.Dispatch.TryCreate(item, out var view))
             throw new InvalidOperationException($"No view registered for '{item.GetType()}'.");
         if (view is null) return;
 
@@ -109,7 +109,7 @@ public partial class SceneUI : Node2D, ISimpleCollectionObserver<SceneObjectView
     /// <summary>
     ///     把物件节点从本节点上摘下并释放。解绑由节点自己的 <c>_ExitTree</c> 完成，这里不代劳。
     /// </summary>
-    private void Detach(Node2D view)
+    private void Detach(SceneObjectUI view)
     {
         RemoveChild(view);
         view.QueueFree();

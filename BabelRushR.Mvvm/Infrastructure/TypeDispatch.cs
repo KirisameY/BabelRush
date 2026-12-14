@@ -14,7 +14,7 @@ namespace BabelRushR.Mvvm.Infrastructure;
 ///     冻结前只允许注册、冻结后才允许查询；冻结后解析结果按运行时类型缓存，不会再失效。<br/>
 ///     同一个对象同时满足两个不可比的注册时无法判定谁更具体，取排序靠后的一个并记一条警告。
 /// </remarks>
-public sealed class TypeDispatch<TSource, TResult>
+public sealed class TypeDispatch<TSource, TResult> : IDispatch
     where TSource : class
     where TResult : class
 {

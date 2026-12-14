@@ -9,6 +9,7 @@ using BabelRushR.Core.Contents;
 using BabelRushR.Core.GamePlay;
 using BabelRushR.Game.Bootstrap;
 using BabelRushR.Game.GUI;
+using BabelRushR.Mvvm.Infrastructure;
 using BabelRushR.Mvvm.ViewModels;
 
 using Godot;
@@ -40,9 +41,8 @@ public partial class TestGamePlay : Node
     {
         LoadContents();
 
-        // 两张分发表都必须在第一个 VM / 场景节点出现之前冻结。
-        SceneObjectViewModels.Initialize();
-        SceneObjectViews.Initialize();
+        // 分发表由管理器统一发现容器并冻结，必须在第一个 VM / 场景节点出现之前调用。
+        DispatchManager.Initialize();
 
         _gamePlay = CommonGamePlay.Create((ulong)Random.Shared.NextInt64(), new TestEntity(maxHP: 30));
 

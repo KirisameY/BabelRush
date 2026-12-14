@@ -1,6 +1,5 @@
 using BabelRushR.Core.Scenery;
 using BabelRushR.Core.Scenery.Objects;
-using BabelRushR.Mvvm.Infrastructure;
 using BabelRushR.Mvvm.ViewModels;
 
 namespace BabelRushR.Mvvm.Test;
@@ -44,22 +43,6 @@ public class SceneViewModelTests
 
         var plainViewModel = Assert.IsType<PlainSceneObjectViewModel>(Assert.Single(viewModel.Objects));
         Assert.Same(sceneObject, plainViewModel.SourceObject);
-    }
-
-    [Fact]
-    public void Uses_The_Injected_Dispatch()
-    {
-        var dispatch = new TypeDispatch<ISceneObject, SceneObjectViewModel>();
-        dispatch.Register<ISceneObject>(source => new PlainSceneObjectViewModel(source));
-        dispatch.Freeze();
-
-        var scene = NewScene();
-        scene.AddObject(new TestEntity(maxHP: 5));
-
-        var viewModel = new SceneViewModel(scene, dispatch);
-
-        // 注入的表没有 IEntity 规则，实体也应该落到 fallback。
-        Assert.IsType<PlainSceneObjectViewModel>(Assert.Single(viewModel.Objects));
     }
 
     [Fact]

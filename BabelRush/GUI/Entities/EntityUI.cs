@@ -12,7 +12,7 @@ using KirisameY.BindingBridge;
 namespace BabelRushR.Game.GUI.Entities;
 
 [SuppressMessage("ReSharper", "ClassCannotBeInstantiated")]
-public partial class EntityUI : Node2D
+public partial class EntityUI : SceneObjectUI
 {
     #region Scene & Lifetime
 
@@ -20,9 +20,6 @@ public partial class EntityUI : Node2D
 
     private static PackedScene Scene => field ??= GD.Load<PackedScene>("res://GUI/Entities/EntityUI.tscn");
     public static EntityUI New() => Scene.Instantiate<EntityUI>();
-
-    public override void _EnterTree() => Rebind();
-    public override void _ExitTree() => Unbind();
 
     #endregion
 
@@ -55,7 +52,7 @@ public partial class EntityUI : Node2D
         }
     }
 
-    private void Rebind()
+    protected override void Rebind()
     {
         Unbind();
         if (ViewModel is not { } viewModel) return;
@@ -72,7 +69,7 @@ public partial class EntityUI : Node2D
         );
     }
 
-    private void Unbind()
+    protected override void Unbind()
     {
         _binds.ForEach(b => b.Dispose());
         _binds.Clear();
