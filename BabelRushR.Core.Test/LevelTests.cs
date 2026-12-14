@@ -181,7 +181,7 @@ public class LevelTests
     }
 
     [Fact]
-    public void Non_Entity_Content_Throws_Before_Any_State_Changes()
+    public void Non_Entity_Content_Is_Placed_As_A_Scene_Object()
     {
         var builder = new LevelMapBuilder(new TestRoomDefinition(Key("root"), 10), new MapPosition(0.5, 0.9));
         var badBuilder = builder.CreateNode(new NonEntityRoomDefinition(Key("bad"), 10), new MapPosition(0.5, 0.5));
@@ -192,13 +192,14 @@ public class LevelTests
         var bad = Get(map, "bad");
 
         var level = new CommonLevel(map);
-        NewGamePlay(level);
+        var game = NewGamePlay(level);
 
-        Assert.Throws<NotSupportedException>(() => level.TrySelectNext(bad));
-        Assert.Same(root, level.CurrentFork);
+        Assert.True(level.TrySelectNext(bad));
+        Assert.Same(bad, level.CurrentFork);
         Assert.Same(root, level.CurrentRoom);
-        Assert.Same(root, Assert.Single(level.PlacedNodes));
+        Assert.Equal(new[] { root, bad }, level.PlacedNodes);
         Assert.Empty(level.PassedNodes);
+        Assert.Equal(10d, Assert.Single(game.Scene.Objects.OfType<TestSceneObject>()).Position);
     }
 
     [Fact]

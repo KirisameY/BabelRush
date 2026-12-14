@@ -64,16 +64,16 @@ public class EntityTests
     }
 
     [Fact]
-    public void HP_And_Position_Changes_Raise_PropertyChanged()
+    public void Death_And_Position_Changes_Raise_PropertyChanged()
     {
         var entity = new TestEntity(maxHP: 10);
         var changed = new List<string?>();
         entity.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
 
-        entity.Health.HP = 5;
+        entity.Health.HP = 0;
         entity.Position = 3.5;
 
-        // HP 现在由 Health 自己通知，实体这一层只转发生死状态。
+        // HP 由 Health 自己通知，实体这一层只在生死状态翻转时通知 IsAlive。
         Assert.Contains(nameof(IEntity.IsAlive), changed);
         Assert.Contains(nameof(IEntity.Position), changed);
     }

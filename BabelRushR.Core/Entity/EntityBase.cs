@@ -1,4 +1,4 @@
-﻿using BabelRushR.Core.Entity.Health;
+using BabelRushR.Core.Entity.Health;
 using BabelRushR.Core.Scenery.Objects;
 
 using KirisameY.Registration.Data;
@@ -24,7 +24,7 @@ public abstract class EntityBase(int maxHP) : SceneObjectBase, IEntity
             if (!SetProperty(ref field, value)) return;
             if (!value) Scene?.GamePlay?.EventBus.Publish(new EntityDiedEvent(this));
         }
-    }
+    } = maxHP > 0;
     public override bool ShouldBeRemoved => !IsAlive;
     protected virtual void DetermineAlive() => IsAlive = Health.HP > 0;
 

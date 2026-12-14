@@ -1,4 +1,4 @@
-﻿using BabelRushR.Core.Common;
+using BabelRushR.Core.Common;
 using BabelRushR.Core.Common.Collections;
 using BabelRushR.Core.GamePlay;
 using BabelRushR.Core.Scenery.Objects;
@@ -56,7 +56,14 @@ public class CommonScene : ObservableObject, IScene
 
         // 3. 状态全部变更完毕后再分发。Publish 是同步的，
         //    若边改边发，处理函数里的增删会破坏正在进行的遍历。
-        foreach (var obj in _removeBuffer) _objects.Remove(obj);
+        foreach (var obj in _removeBuffer)
+        {
+            _objects.Remove(obj);
+            obj.UnattachFrom(this);
+        }
+
+        foreach (var obj in _removeBuffer)
+            GamePlay?.EventBus.Publish(new SceneObjectRemovedFromSceneEvent(obj));
     }
 
     internal void Attach(IGamePlay gamePlay) => GamePlay = gamePlay;

@@ -1,6 +1,7 @@
 using BabelRushR.Core.Entity;
 using BabelRushR.Core.GamePlay;
 using BabelRushR.Core.Scenery;
+using BabelRushR.Core.Scenery.Objects;
 
 namespace BabelRushR.Core.Test;
 
@@ -22,7 +23,7 @@ public class SceneTests
     {
         var (scene, gamePlay) = NewAttachedScene();
         var added = new List<IEntity>();
-        gamePlay.EventBus.Subscribe<EntityAddedEvent>(e => added.Add(e.Entity));
+        gamePlay.EventBus.Subscribe<SceneObjectAddedToSceneEvent>(e => added.Add((IEntity)e.Object));
 
         var entity = new TestEntity(maxHP: 5);
 
@@ -37,7 +38,7 @@ public class SceneTests
     {
         var (scene, gamePlay) = NewAttachedScene();
         var added = new List<IEntity>();
-        gamePlay.EventBus.Subscribe<EntityAddedEvent>(e => added.Add(e.Entity));
+        gamePlay.EventBus.Subscribe<SceneObjectAddedToSceneEvent>(e => added.Add((IEntity)e.Object));
 
         var entity = new TestEntity(maxHP: 5);
         scene.AddObject(entity);
@@ -52,7 +53,7 @@ public class SceneTests
     {
         var (scene, gamePlay) = NewAttachedScene();
         var presentWhenNotified = false;
-        gamePlay.EventBus.Subscribe<EntityAddedEvent>(e => presentWhenNotified = scene.Objects.Contains(e.Entity));
+        gamePlay.EventBus.Subscribe<SceneObjectAddedToSceneEvent>(e => presentWhenNotified = scene.Objects.Contains(e.Object));
 
         scene.AddObject(new TestEntity(maxHP: 5));
 
@@ -64,7 +65,7 @@ public class SceneTests
     {
         var (scene, gamePlay) = NewAttachedScene();
         var removed = new List<IEntity>();
-        gamePlay.EventBus.Subscribe<EntityRemovedEvent>(e => removed.Add(e.Entity));
+        gamePlay.EventBus.Subscribe<SceneObjectRemovedFromSceneEvent>(e => removed.Add((IEntity)e.Object));
 
         var entity = new TestEntity(maxHP: 5);
         scene.AddObject(entity);
@@ -117,20 +118,23 @@ public class SceneTests
     }
 
     [Fact]
-    public void EntityEvent_Receives_Events_Through_Base_Class_Dispatch()
+    public void SceneObjectEvent_Receives_Events_Through_Base_Class_Dispatch()
     {
         var (scene, gamePlay) = NewAttachedScene();
-        var entityEvents = new List<EntityEvent>();
-        gamePlay.EventBus.Subscribe<EntityEvent>(entityEvents.Add);
+        var sceneObjectEvents = new List<SceneObjectEvent>();
+        gamePlay.EventBus.Subscribe<SceneObjectEvent>(sceneObjectEvents.Add);
 
         var entity = new TestEntity(maxHP: 5);
         scene.AddObject(entity);
+        scene.RemoveObject(entity);
 
-        Assert.IsType<EntityAddedEvent>(Assert.Single(entityEvents));
+        Assert.Collection(sceneObjectEvents,
+            e => Assert.IsType<SceneObjectAddedToSceneEvent>(e),
+            e => Assert.IsType<SceneObjectRemovedFromSceneEvent>(e));
     }
 
     [Fact]
-    public void Entity_Events_Also_Reach_GamePlayEvent_Subscribers()
+    public void SceneObject_Events_Also_Reach_GamePlayEvent_Subscribers()
     {
         var (scene, gamePlay) = NewAttachedScene();
         var events = new List<GamePlayEvent>();
@@ -140,21 +144,21 @@ public class SceneTests
         scene.AddObject(entity);
         scene.RemoveObject(entity);
 
-        // 实体事件如今挂在 GamePlayEvent 这个统一基类下，按基类订阅即可拿到全部游戏事件。
+        // 场景对象事件挂在 GamePlayEvent 这个统一基类下，按基类订阅即可拿到全部游戏事件。
         Assert.Collection(events,
-            e => Assert.IsType<EntityAddedEvent>(e),
-            e => Assert.IsType<EntityRemovedEvent>(e));
+            e => Assert.IsType<SceneObjectAddedToSceneEvent>(e),
+            e => Assert.IsType<SceneObjectRemovedFromSceneEvent>(e));
     }
 
     [Fact]
-    public void Sweeping_Publishes_Only_Died_Which_Also_Reaches_Removed_And_Entity_Subscribers()
+    public void Dying_Publishes_Died_And_Sweeping_Publishes_Removed()
     {
         var (scene, gamePlay) = NewAttachedScene();
         var entityEvents = new List<EntityEvent>();
         var removed = new List<IEntity>();
         var died = new List<IEntity>();
         gamePlay.EventBus.Subscribe<EntityEvent>(entityEvents.Add);
-        gamePlay.EventBus.Subscribe<EntityRemovedEvent>(e => removed.Add(e.Entity));
+        gamePlay.EventBus.Subscribe<SceneObjectRemovedFromSceneEvent>(e => removed.Add((IEntity)e.Object));
         gamePlay.EventBus.Subscribe<EntityDiedEvent>(e => died.Add(e.Entity));
 
         var entity = new TestEntity(maxHP: 5);
@@ -166,8 +170,9 @@ public class SceneTests
 
         Assert.Equal(new IEntity[] { entity }, removed);
         Assert.Equal(new IEntity[] { entity }, died);
+        Assert.Null(entity.Scene);
 
-        // 只发布了 Died 一个事件，经基类分发同时到达三个订阅者。
+        // Died 在 HP 归零时立即发布，经 EntityEvent 基类分发。
         Assert.IsType<EntityDiedEvent>(Assert.Single(entityEvents));
     }
 
@@ -187,19 +192,23 @@ public class SceneTests
     }
 
     [Fact]
-    public void Died_Event_Is_Published_Only_After_The_Entity_Is_Removed()
+    public void Died_Event_Is_Published_Before_The_Entity_Is_Swept()
     {
         var (scene, gamePlay) = NewAttachedScene();
-        var stillPresentWhenNotified = true;
-        gamePlay.EventBus.Subscribe<EntityDiedEvent>(e => stillPresentWhenNotified = scene.Objects.Contains(e.Entity));
+        var presentWhenNotified = false;
+        gamePlay.EventBus.Subscribe<EntityDiedEvent>(e => presentWhenNotified = scene.Objects.Contains(e.Entity));
 
         var entity = new TestEntity(maxHP: 5);
         scene.AddObject(entity);
 
         entity.Health.HP = 0;
+
+        Assert.True(presentWhenNotified);
+        Assert.Contains(entity, scene.Objects);
+
         scene.Update(0.016);
 
-        Assert.False(stillPresentWhenNotified);
+        Assert.DoesNotContain(entity, scene.Objects);
     }
 
     [Fact]

@@ -2,6 +2,7 @@ using BabelRushR.Core.Battle;
 using BabelRushR.Core.GamePlay;
 using BabelRushR.Core.Entity;
 using BabelRushR.Core.Scenery;
+using BabelRushR.Core.Scenery.Objects;
 
 namespace BabelRushR.Core.Test;
 
@@ -174,7 +175,7 @@ public class GamePlayTests
         gamePlay.Scene = second;
 
         var added = new List<IEntity>();
-        gamePlay.EventBus.Subscribe<EntityAddedEvent>(e => added.Add(e.Entity));
+        gamePlay.EventBus.Subscribe<SceneObjectAddedToSceneEvent>(e => added.Add((IEntity)e.Object));
 
         first.AddObject(new TestEntity(maxHP: 5));
         Assert.Empty(added);
@@ -219,12 +220,12 @@ public class GamePlayTests
         var events = new List<GamePlayEvent>();
         gamePlay.EventBus.Subscribe<GamePlayEvent>(events.Add);
 
-        gamePlay.Scene.AddObject(new TestEntity(maxHP: 5)); // EntityAddedEvent
+        gamePlay.Scene.AddObject(new TestEntity(maxHP: 5)); // SceneObjectAddedToSceneEvent
         gamePlay.PlayerState.AP = 1;                        // APChangedEvent
         gamePlay.Scene = new CommonScene();                 // GameSceneReplacedEvent
 
         Assert.Collection(events,
-            e => Assert.IsType<EntityAddedEvent>(e),
+            e => Assert.IsType<SceneObjectAddedToSceneEvent>(e),
             e => Assert.IsType<PlayerAPChangedEvent>(e),
             // 换场景会把已入阵的 PC 一起撤出战斗，先发成员离开事件，再发场景替换事件。
             e => Assert.IsType<BattleUnitLeftEvent>(e),
