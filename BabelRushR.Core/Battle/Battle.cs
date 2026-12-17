@@ -59,6 +59,33 @@ public sealed class Battle : ObservableObject
         return true;
     }
 
+    public bool TryJoinBattle(IEnumerable<IEntity> units, BattleSide side)
+    {
+        if (side is BattleSide.None) return false;
+
+        List<IEntity> joined = [];
+        foreach (var unit in units)
+        {
+            if (_sides.ContainsKey(unit) || !_gamePlay.Scene.Objects.Contains(unit)) continue;
+            _sides.Add(unit, side);
+            joined.Add(unit);
+        }
+
+        if (joined.Count == 0) return false;
+
+        var wasEmpty = _enemies.Count == 0;
+        var list = UnitsOf(side);
+        foreach (var unit in joined) list.Add(unit);
+
+        var started = side is BattleSide.Enemy && wasEmpty;
+        if (started) OnPropertyChanged(nameof(IsInBattle));
+
+        foreach (var unit in joined)
+            _gamePlay.EventBus.Publish(new BattleUnitJoinedEvent(unit, side));
+        if (started) _gamePlay.EventBus.Publish(new BattleStartedEvent());
+        return true;
+    }
+
     public bool TryLeaveBattle(IEntity unit)
     {
         if (!_sides.Remove(unit, out var side)) return false;

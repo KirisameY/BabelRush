@@ -6,11 +6,13 @@ using KirisameY.Registration.Data;
 
 namespace BabelRushR.Core.Level;
 
-public record RecordRoomDefinition(RegKey ID, double Length, ImmutableList<RecordRoomDefinition.Content> Contents) : IRoomDefinition
+public record RecordRoomDefinition(RegKey ID, double Length, ImmutableList<RecordRoomDefinition.Content>? Contents = null) : IRoomDefinition
 {
+    public ImmutableList<Content> Contents { get; } = Contents ?? [];
+
     public IEnumerable<RoomContent> CreateContents()
     {
-        return Contents.Select(static c => new RoomContent(c.Object.CreateObject(), c.Offset));
+        return Contents.SelectMany(static c => c.Object.CreateObjects().Select(o => new RoomContent(o.Object, c.Offset + o.Offset)));
     }
 
     public readonly record struct Content(ISceneObjectExpression Object, double Offset);

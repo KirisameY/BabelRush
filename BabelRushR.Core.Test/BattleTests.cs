@@ -515,4 +515,72 @@ public class BattleTests
     }
 
     #endregion
+
+
+    #region Batch Join
+
+    [Fact]
+    public void Batch_TryJoinBattle_Adds_All_Enemies_Before_Publishing_BattleStartedEvent()
+    {
+        var gamePlay = NewGamePlay();
+        var battle = gamePlay.Battle;
+        var enemyA = AddEntity(gamePlay);
+        var enemyB = AddEntity(gamePlay);
+        var enemyC = AddEntity(gamePlay);
+        var events = RecordBattleEvents(gamePlay);
+        IEntity[]? enemiesOnStarted = null;
+        gamePlay.EventBus.Subscribe<BattleStartedEvent>(_ => enemiesOnStarted = [.. battle.Enemies]);
+
+        Assert.True(battle.TryJoinBattle([enemyA, enemyB, enemyC], BattleSide.Enemy));
+
+        Assert.True(battle.IsInBattle);
+        Assert.Equal(new IEntity[] { enemyA, enemyB, enemyC }, battle.Enemies);
+        Assert.Equal(new IEntity[] { enemyA, enemyB, enemyC }, enemiesOnStarted);
+        Assert.Collection(events,
+            e => Assert.Equal(enemyA, Assert.IsType<BattleUnitJoinedEvent>(e).Unit),
+            e => Assert.Equal(enemyB, Assert.IsType<BattleUnitJoinedEvent>(e).Unit),
+            e => Assert.Equal(enemyC, Assert.IsType<BattleUnitJoinedEvent>(e).Unit),
+            e => Assert.IsType<BattleStartedEvent>(e));
+    }
+
+    [Fact]
+    public void Batch_TryJoinBattle_Filters_Duplicates_Already_Joined_And_OffScene_Units()
+    {
+        var gamePlay = NewGamePlay();
+        var battle = gamePlay.Battle;
+        var alreadyEnemy = AddEntity(gamePlay);
+        battle.TryJoinBattle(alreadyEnemy, BattleSide.Enemy);
+
+        var validA = AddEntity(gamePlay);
+        var validB = AddEntity(gamePlay);
+        var offScene = new TestEntity(maxHP: 5);
+        var events = RecordBattleEvents(gamePlay);
+
+        Assert.True(battle.TryJoinBattle([alreadyEnemy, validA, offScene, validA, validB], BattleSide.Enemy));
+
+        Assert.Equal(new IEntity[] { alreadyEnemy, validA, validB }, battle.Enemies);
+        Assert.Collection(events,
+            e => Assert.Equal(validA, Assert.IsType<BattleUnitJoinedEvent>(e).Unit),
+            e => Assert.Equal(validB, Assert.IsType<BattleUnitJoinedEvent>(e).Unit));
+    }
+
+    [Fact]
+    public void Batch_TryJoinBattle_Returns_False_And_Publishes_Nothing_When_No_Unit_Is_Eligible()
+    {
+        var gamePlay = NewGamePlay();
+        var battle = gamePlay.Battle;
+        var offScene = new TestEntity(maxHP: 5);
+        var valid = AddEntity(gamePlay);
+        var events = RecordBattleEvents(gamePlay);
+
+        Assert.False(battle.TryJoinBattle([], BattleSide.Enemy));
+        Assert.False(battle.TryJoinBattle([valid], BattleSide.None));
+        Assert.False(battle.TryJoinBattle([offScene, gamePlay.PlayerState.PCEntity], BattleSide.Enemy));
+
+        Assert.False(battle.IsInBattle);
+        Assert.Empty(battle.Enemies);
+        Assert.Empty(events);
+    }
+
+    #endregion
 }
