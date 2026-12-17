@@ -1,0 +1,295 @@
+# 架构
+
+三层结构，边界严格：**Core 不知道视图，Mvvm 不知道 Godot，Godot 尽量只认 VM**（除启动装配与内容包加载外不绕过 VM 操作业务状态）。
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│  BabelRush (Godot)                                                   │
+│  节点脚本：GamePlayUI / SceneUI / SceneObjectUI / EntityUI / CardUI  │
+│           HandCardsUI（含 Presentation 分部）                        │
+│  多态视图：SceneObjectViews.Dispatch（TypeDispatch）                 │
+│  资产加载：AssetLoader / PckDataLoader / I18nDataLoader              │
+│  绑定：DataBinding.Binder，VM ──► 节点属性 / 集合 / 事件             │
+└──────────────────────────────────┬───────────────────────────────────┘
+                                   │ 只读 VM、通过事件/命令调用 VM
+┌──────────────────────────────────▼───────────────────────────────────┐
+│  BabelRushR.Mvvm                                                     │
+│  VM 树：GamePlayViewModel ▸ SceneViewModel ▸ SceneObjectViewModel    │
+│        （EntityViewModel ▸ HealthBarViewModel / PlainSceneObjectVM） │
+│        ▸ CardDeckViewModel ▸ CardViewModel ▸ EntityActionViewModel   │
+│  多态分发：DispatchManager / TypeDispatch<TSource, TResult>          │
+│  基础设施：ViewModelBase / PropertyChangeReactor / CollectionWrapper │
+└──────────────────────────────────┬───────────────────────────────────┘
+                                   │ 订阅 INotifyPropertyChanged / 可通知集合
+┌──────────────────────────────────▼───────────────────────────────────┐
+│  BabelRushR.Core                                                     │
+│  主干：GamePlay ─ Scene ─ Level ─ PlayerState                        │
+│  弱表扩展：Battle / CardDirector / DamageManager                     │
+│  领域对象：Entity(Health/Damage) / Card / EntityAction / Numeric     │
+│  内容与数据：Contents / Data / Serializing / AttributedTypeScanner   │
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 一、Core：领域模型
+
+命名空间与子系统一一对应：
+
+| 命名空间 | 职责 | 关键类型 |
+| --- | --- | --- |
+| `Common` | 基础设施、扫描器、日志、序列化 | `ObservableObject`、`IUpdatable`、`AttributedTypeScanner`、`Logging`、`SerializingOptions` |
+| `GamePlay` | 一局游戏的根、玩家状态、随机器、附加逻辑 | `IGamePlay` / `CommonGamePlay`、`IPlayerState` / `CommonPlayerState`、`GameRandoms`、`GamePlayAttachedLogicManager` |
+| `Battle` | 战斗状态、双方阵营与遇敌触发 | `Battle`、`BattleAttachment`、`BattleSide`、`BattleEvent` 分支、`EnemyEncounterTriggerObject`、`EnemyGroupExpression` |
+| `Scenery` / `Scenery.Objects` | 场景与多态场景物件 | `IScene` / `CommonScene`、`ISceneObject` / `SceneObjectBase`、`PlayerTriggerObject`、`ISceneObjectExpression`、`SceneObjectPlacement` |
+| `Level` | 不可变关卡图、房间与关卡定义 | `ILevel` / `CommonLevel`、`LevelMap`、`LevelNode`、`LevelMapBuilder`、`IRoomDefinition`、`ILevelDefinition` |
+| `Entity` / `Health` / `Damage` / `Types` | 场上单位、血盾格挡、伤害管道、实体注册表 | `IEntity`、`EntityBase`、`IEntityExpression`、`EntityTypeExpression`、`IEntityHealth` / `CommonEntityHealth`、`DamageManager`、`EntityType` |
+| `Card` / `Operations` / `Types` | 卡牌、牌堆、打牌调度、卡牌注册表 | `ICard`、`ICardDeck` / `CommonCardDeck`、`CardDirector`、`CardType`、`ConstantCardTypes` |
+| `EntityAction` / `Types` | 动作效果与模板注册表 | `IEntityAction`、`DelegateEntityAction`、`EntityActionContext`、`EntityActionType`、`ConstantEntityActionTypes` |
+| `Numeric` | 可修饰数值顺序与常用修饰器 | `CommonNumericModifyOrder`、`CommonBaseAdditionModifier`、`CommonLimitModifier` |
+| `Contents` | 内容包发现、依赖校验、DLL 加载与加载器派发 | `ContentsLoaderManager`、`IContentsLoader`、`PackMetaData`、`PackAssemblyLoadContext` |
+| `Data` | 数据注册表引导与 TOML 数据注册器 | `DataRegistrationManager`、`RegistryCreateUtils`、`TomlDataRegistrant` |
+
+### 1. 更新循环（固定顺序）
+
+`CommonGamePlay.Update(delta)` 按固定顺序推进（[CommonGamePlay.cs](../BabelRushR.Core/GamePlay/CommonGamePlay.cs)）：
+
+```
+校验 delta（非有限值或 ≤ 0 直接忽略，不更新 Time / DeltaTime）
+  ↓
+DeltaTime = delta；Time += delta
+  ↓
+PlayerState.Update(delta)     ← 先回费
+  ↓
+Scene.Update(delta)           ← 再推进场景物件
+```
+
+**先玩家状态、后场景**是固定契约（有测试钉住）：实体在 `DoUpdate` 中必须看到本帧已经回过费的 AP。
+
+`CommonScene.Update(delta)` 分三段（[CommonScene.cs](../BabelRushR.Core/Scenery/CommonScene.cs)）：
+
+1. 将 `_objects` 快照到复用 buffer，对其中的 `IUpdatable` 逐个调用 `Update(delta)` —— 遍历过程中增删物件不会破坏当前循环，且**本帧新加入的物件不参与本帧更新**；
+2. 帧末收集所有 `ShouldBeRemoved` 为 `true` 的物件（对 `IEntity` 即 `!IsAlive`）；
+3. **先全部移除并 `UnattachFrom`，再统一发布 `SceneObjectRemovedFromSceneEvent`** —— 避免同步事件处理器在遍历中途看到不一致的中间状态。
+
+### 2. GamePlay 装配、随机器与附加逻辑
+
+- **私有构造与工厂创建**：`CommonGamePlay` 构造函数为 `private`，标准入口是 `CommonGamePlay.Create(seed, pcEntity, level?, maxAP, apRegeneration)`：
+  1. 构造 `GameRandoms(seed)`、`CommonScene()`、`CommonPlayerState(pcEntity, maxAP, apRegeneration)`（`PlayerState` 在 `init` 时注入 `IGamePlay`）；
+  2. 调用 `SetLevel(level ?? PlaceHolderLevelDefinition.Instance)` 生成并挂载关卡；
+  3. 将 `pcEntity` 加入 `Scene`，并加入 `BattleSide.Ally`；
+  4. 调用 `GamePlayAttachedLogicManager.RegisterDiscovered(this)` 装配附加逻辑。
+- **Scene / Level 依附语义**：`CommonGamePlay.Scene` 的 setter 先 `old?.Unattach()` 再 `value.Attach(this)`，并在替换时发布 `GamePlaySceneReplacedEvent`。`Level` 通过 `SetLevel(ILevelDefinition)` 切换，同样先 `old?.Unattach()` 再 `value.Attach(this)`。`Attach` / `Unattach` / `Initialize` 均为 `protected internal`。
+- **弱表扩展子系统**：状态仅与某局 `IGamePlay` 绑定、无需多态替换的子系统（`Battle`、`CardDirector`、`DamageManager`）不再挂在接口属性上，而是用 `ConditionalWeakTable<IGamePlay, T>` 包装成 C# 14 `extension(IGamePlay)` 属性，按需懒创建。
+- **`GameRandoms`**：按 `RegKey` scope 懒创建/重置 `XorShiftStarGenerator`（[GameRandoms.cs](../BabelRushR.Core/GamePlay/GameRandoms.cs)）。作用域种子使用大端序 `seed` + UTF-16 `scope.FullName` 经 `XxHash64` 哈希得出，保证跨进程确定性（不使用 `HashCode.Combine`）。
+- **附加逻辑自动注册（`[GamePlayAttachedLogic]`）**：
+  - 类型必须同时标注 `[GamePlayAttachedLogic]` 并实现 `IGamePlayAttachedLogic`（`static abstract IDisposable? Register(IGamePlay)`）。仅实现接口不标特性会被忽略；标了特性但不符合具体类/非开放泛型/实现接口约束会直接抛 `InvalidOperationException`。
+  - `GamePlayAttachedLogicManager.RegisterDiscovered` 通过 `StackFrame(1)` 强制限制只能由 `IGamePlay` 实现类调用，且每局实例仅允许初始化一次。
+  - `Register` 返回的 `IDisposable?` 会挂到 `IGamePlay.Disposing` 上；`CommonGamePlay.Dispose()` 幂等触发 `Disposing`。**`GamePlayViewModel` 不接管 `IGamePlay` 所有权**，由创建方（如 `TestGamePlay._ExitTree`）在释放 VM 后释放 GamePlay。
+
+### 3. 事件总线分层
+
+所有游戏域事件均派生自 `GamePlayEvent : KirisameY.EventBus.BaseEvent`，借类型系统隔离不同域，防止业务事件与生命周期/UI 事件串线：
+
+```
+KirisameY.EventBus.BaseEvent
+ └── GamePlayEvent
+       ├── GamePlaySceneReplacedEvent(OldScene, NewScene)
+       ├── PlayerStateEvent
+       │     └── PlayerAPChangedEvent(OldAP, NewAP)
+       ├── SceneObjectEvent(ISceneObject Object)
+       │     ├── SceneObjectAddedToSceneEvent
+       │     ├── SceneObjectRemovedFromSceneEvent
+       │     └── EntityEvent(IEntity Entity)
+       │           ├── EntityDiedEvent
+       │           └── EntityDamageEvent(EntityDamage Damage, IEntity Entity)
+       │                 ├── EntityDamageRequestEvent (ICancelableEvent)
+       │                 ├── EntityDamageBeforeEvent  (含可修饰 Value)
+       │                 └── EntityDamageAfterEvent   (含实扣 Value 与前后快照)
+       ├── BattleEvent
+       │     ├── BattleStartedEvent / BattleEndedEvent
+       │     └── BattleUnitJoinedEvent / BattleUnitLeftEvent
+       ├── CardEvent(ICard Card)
+       │     └── CardOperationEvent
+       │           ├── CardPlayRequestEvent (ICancelableEvent)
+       │           ├── CardCostCalculatingEvent
+       │           ├── CardPlayingEvent
+       │           └── CardPlayedEvent
+       └── CardDeckEvent
+             ├── CardDeckAddedCardEvent
+             ├── CardDeckMovedCardEvent
+             └── CardDeckRemovedCardEvent
+```
+
+注意两条常见事件的区别：
+- `EntityDiedEvent` 在 `EntityBase.IsAlive` 翻为 `false` 时立即发布；
+- `SceneObjectRemovedFromSceneEvent` 在物件从场景移除时（含 `CommonScene.Update` 帧末清扫）发布，且 `EntityDiedEvent` **不再**派生自移除事件。
+
+### 4. Scenery 与多态场景物件
+
+- `IScene.Objects` 是 `IReadOnlyNotifiableSet<ISceneObject>`（底层实现为 `NotifiableInsertOrderedSet<ISceneObject>`，兼顾去重与稳定插入顺序）。
+- `SceneObjectBase` 用 `Interlocked.CompareExchange` 保证一个物件同一时刻只能依附一个 `IScene`，重复加入或从错误场景移除都会抛 `InvalidOperationException`。
+- `ISceneObjectExpression`（[ISceneObjectExpression.cs](../BabelRushR.Core/Scenery/Objects/ISceneObjectExpression.cs)）标注 `[TomlPolymorphic(TypeDiscriminatorPropertyName = "type")]` 并显式注册派生类型（`"entity"` → `EntityTypeExpression`、`"enemy_group"` → `EnemyGroupExpression`），`CreateObjects()` 返回带相对偏移的 `IEnumerable<SceneObjectPlacement>`，由 [RecordRoomDefinition.cs](../BabelRushR.Core/Level/RecordRoomDefinition.cs) 展开并累加偏移。
+- `IEntityExpression` 继承 `ISceneObjectExpression` 并返回 `IEnumerable<EntityPlacement>`（派生自 `SceneObjectPlacement`）；`EntityTypeExpression` 仅保存 `RegKey`，在创建实体时再延迟查找 `EntityType.Registry`。
+- `PlayerTriggerObject(double range)`（[PlayerTriggerObject.cs](../BabelRushR.Core/Scenery/Objects/PlayerTriggerObject.cs)）校验非负有限范围，挂入场景后在 `Update` 中检测与同场景 `PCEntity` 的距离并触发 `Triggered(pc)`；内部通过 `_unattached` 与嵌套 `[GamePlayAttachedLogic]` 补齐先入场景后挂宿主或切场景后的 PC 引用，从场景移除时同步清理。
+
+### 5. Entity、Health 与 Damage
+
+- `IEntity` 继承 `ISceneObject` 与 `IUpdatable`，默认 `ShouldBeRemoved => !IsAlive`。
+- **血量与护甲拆分为 `IEntityHealth`（`CommonEntityHealth`）**：
+  - `MaxHP`（最小 1）、`MaxShield`（通过 `MutableLimitModifier` 动态限制为 `[0, MaxHP * 2]`）、`HP`、`Shield`、`Block`；
+  - `MaxHP` 变更时先重新赋值 `HP` 借 setter 钳制、再同步 `MaxShieldLimit.MaxValue`、并发出通知；
+  - `HP` / `Shield` / `Block` 变更时触发 `Updated` 事件，`EntityBase` 订阅该事件调用 `DetermineAlive()`。
+- **伤害管道（`gamePlay.DamageManager`）**：
+  `TryApplyTo(EntityDamage, target)` 依次走：`EntityDamageRequestEvent`（可取消）→ `EntityDamageBeforeEvent`（数值可挂修饰器）→ 记录快照后按 **`Block → Shield → HP`** 顺序扣除 → 发布 `EntityDamageAfterEvent`。
+- **实体模板**：`IEntityType` / `RecordEntityType` / `EntityType.Registry`（注册路径 `/entities`，根键 `"entity"`，fallback 为 `PlaceHolderEntityType`）。
+
+### 6. Battle：双方阵营与战斗状态
+
+`gamePlay.Battle`（`sealed class Battle`）维护 `Allies` / `Enemies` 两个只读可通知列表及派生属性 `IsInBattle => _enemies.Count > 0`（[Battle.cs](../BabelRushR.Core/Battle/Battle.cs)）：
+
+- **阵营不写在实体上**：`IEntity` 没有阵营字段，归属由 `TryJoinBattle(unit, side)`（或批量重载 `TryJoinBattle(units, side)`）指定；同一单位只能属一方，换边必须先退出再加入；要求单位已在当前 `Scene.Objects` 中。
+- **自动退出**：订阅 `SceneObjectRemovedFromSceneEvent` 自动让离场实体退出战斗；订阅 `GamePlaySceneReplacedEvent` 在切场景时先我方后敌方全量驱逐，确保 `BattleEndedEvent` 发出时双方均已清空。
+- **事件顺序**：先落定状态与 `IsInBattle` 属性通知，再按因果顺序发布成员事件与战斗起止事件（`Joined → Started`、`Left → Ended`）。批量入战会先写入全部合法单位并更新 `IsInBattle`，再逐个发 `BattleUnitJoinedEvent`，最后发一次 `BattleStartedEvent`。我方成员在战斗外进出只发成员事件，不影响 `IsInBattle`。
+- **敌群遇敌**：`EnemyGroupExpression`（[EnemyGroupExpression.cs](../BabelRushR.Core/Battle/EnemyGroupExpression.cs)）实例化一组 `IEntityExpression` 后，以实际生成的实体集合创建同组 `EnemyEncounterTriggerObject`（默认范围 `DefaultRange = 5.0`、默认偏移 `DefaultOffset = 0.0`，支持 `TriggerOffset` / `TriggerRangeOffset` 修正）；玩家走入范围触发时将同场景存活敌人批量拉入 `BattleSide.Enemy`，并将 `ShouldBeRemoved` 置为 `true` 在帧末移除（在 Mvvm/Godot 侧通过 `PlainSceneObjectViewModel → null` 保持不可见）。
+
+### 7. Card、CardDeck、CardDirector 与 EntityAction
+
+- **模板与实例分离**：`ICardType`（如 `RecordCardType`）在 `CardType.Registry` 中共享一份不可变模板；`CreateCard()` 生成的 `RecordTypedCard` 各自独立持有可修饰的 `Cost`（min 0）和 `Actions` 实例。
+- **牌堆管理（`CommonCardDeck`）**：
+  - 维护 `HandPile`、`DrawPile`、`DiscardPile`（`IReadOnlyNotifiableList<ICard>`），`ICardDeck.HandLimit` 为上限；
+  - 手牌满时，新加进手牌的牌自动分流到 `DrawPile`，从其他牌堆移入手牌则会分流到 `DiscardPile` 或 `DrawPile`；
+  - 每次增删移动后通过 `CheckHandAndDrawPile()` 检查 `HandPile.Count < DrawThreshold.Value` 时自动从 `DrawPile` 补牌；若 `HandPile` 与 `DrawPile` 均为空则调用 `ShuffleDiscardPileToDrawPile()`（使用 `GameRandoms` 的 `"core:card.shuffle"` scope）洗牌再补。
+- **打牌调度（`gamePlay.CardDirector`）**：
+  `TryPlayCard(card)` 依次执行：`CardPlayRequestEvent`（可取消）→ `CardCostCalculatingEvent` → 检查并扣除 `PlayerState.AP` → `PlayCard(card)`（发布 `CardPlayingEvent` → 创建 `CardEntityActionContext` 逐个执行 `action.Act(ctx)` → 发布 `CardPlayedEvent` → 将牌移入 `CardPile.Discard`）。
+- **动作执行**：`ConstantEntityActionTypes.Attack` 已实现：通过 `Battle.GetSideOf(actor).Opponent` 查找对手阵营中距离最近的实体，经 `gamePlay.DamageManager.TryApplyTo` 造成伤害。
+
+### 8. Level：不可变节点图与房间内容注入
+
+- **两段式建图**：`LevelMapBuilder` + `LevelNodeBuilder` 搭建可变图后调用 `Build(start)` 校验（`MapPosition` 在 `[0, 1]²`、长度有效、全可达、无环、无重复边）并反向烘焙成不可变的 `LevelMap` / `LevelNode`。
+- **职责边界**：`IRoomDefinition`（注册表 `RoomDefinition.Registry`，路径 `/rooms`）持有 `ID`、`Length` 与 `CreateContents()`；`ILevelDefinition`（注册表 `LevelDefinition.Registry`）负责 `GenerateLevel(IGamePlay)`。
+- **推进语义（`CommonLevel`）**：
+  - `Attach(gamePlay)` 时立即放置 `CurrentRoom`（即 `StartNode`）；
+  - `SelectableNodes`（`IReadOnlyNotifiableSet<LevelNode>`）始终同步为 `CurrentFork.NextNodes`；
+  - `TrySelectNext(node)` 验证 `node` 可选后，从 `node` 沿唯一后继链一直走到下一个多出口岔路或终点，将整段房间内容按 `Length` 累加偏移放入 `Scene`（先全量校验所有 `ISceneObject` 既不重复也不在当前场景中，再写入 `PlacedNodes` 与场景），最后推进 `CurrentFork` 到链尾。
+  - `CurrentRoom` 与 `PassedNodes` 的推进留待玩家移动/房间进出逻辑接入。
+
+### 9. Numeric：统一修饰顺序与钳制通知顺序
+
+所有可变数值通过 `INumeric.CreateReadonly<T, CommonNumericModifyOrder>(initial)` 创建（顺序：`BaseAdd → Multiple → FinalAdd → Limit`）。
+
+贯串 `MaxHP`、`MaxShield`、`MaxAP` 的约定：**修饰器更新回调必须先通过重新赋值借 setter 钳制当前值，再触发自身或关联属性的变更通知**，确保外部收到通知时永远不会读到越界值。
+
+### 10. 内容包加载、数据注册表与 TOML 序列化
+
+- **`ContentsLoaderManager.LoadPacks` 管线**（[ContentsLoaderManager.cs](../BabelRushR.Core/Contents/ContentsLoaderManager.cs)）：
+  1. 枚举目录包（`SubFileSystem(..., disposeFileSystem: false)`）与 `.zip` 包（`ZipArchiveFileSystem`，扩展名不区分大小写）；
+  2. 用 `SerializingOptions.DefaultBeforeInitialize` 读取 `/pack.toml`（缺失或 TOML 错误时记日志并跳过）；
+  3. 校验依赖与版本并按依赖拓扑排序；
+  4. 按依赖顺序把包内 `/$assemblies/*.dll` 加载进各自隔离的 `PackAssemblyLoadContext`；
+  5. 解析 `LoadAfter` / `LoadBefore` 确定数据加载顺序；
+  6. 扫描 `[AutoContentsLoader]` 自动实例化并注册加载器，同时调用 `SerializingOptions.CollectOptions()`；
+  7. 按顺序对每个包匹配已注册路径执行 `loader.Load(packId, entry)`；
+  8. `finally` 统一释放所有包文件系统并按引用去重释放 `IDisposable` 加载器。
+- **数据注册表（`DataRegistrationManager`）**：内置 `[AutoContentsLoader("/data")]` 的 `DataLoader` 在创建时扫描 `[DataRegisterInitialize]` 并通过 `RuntimeHelpers.RunClassConstructor` 触发所有静态注册表初始化（当前含 `CardType`、`EntityType`、`EntityActionType`、`RoomDefinition`、`LevelDefinition`），在 `DataLoader.Dispose()` 时触发 `RegisterDone` 冻结注册表。
+- **TOML 反序列化配置收集（`SerializingOptions.CollectOptions()`）**：一次性扫描 `[TomlBaseType<TBase>("disc")]`、`[TomlConverterFor]` / `ICollectableConverter<TSelf>`（后者优先）、`[TomlTypeInfo]` + `ICollectableTypeInfo<TSelf>`。扫描复用 `AttributedTypeScanner`（只扫 Core 及直接引用 Core 的非动态程序集，按程序集名 → 类型全名稳定排序）。
+
+---
+
+## 二、Mvvm：视图模型与多态分发
+
+### 1. 响应式转发与生命周期
+
+- **`PropertyChangeReactor<T>`**：显式映射 `Core 属性名 → (Updates, Notifications)`。未映射的源属性静默忽略；空属性名 `""` / `null` 触发全量去重刷新；永远先执行完所有 `Updates`，再发 `Notifications`。
+- **`ViewModelBase` / `ViewModelBase<TSelf>`**：所有订阅必须交给 `Track()` 管理。`Dispose()` 幂等且可重入，先将 `IsDisposed` 置位，再撤销所有被追踪的订阅，最后执行 `DisposeCore()`。若在已释放后仍调用 `Track()`（如惰性属性在 `Dispose()` 之后才被访问），传入对象会被**立即释放**而不登记，保证释放后不再产生活树。
+- **`CollectionWrapper`**：统一承担集合翻译——`CollectionWrapper.List` 保持 1:1 索引与顺序（支持增删插移替清），`CollectionWrapper.Collection` 基于 `NotifiableDictionary` 的 `Values` 视图维护无序映射。元素移出或替换时**先发集合变更通知，再释放被摘除的 VM**。
+
+### 2. 多态类型分发（`DispatchManager` & `TypeDispatch<TSource, TResult>`）
+
+当集合需要按运行时类型把不同的 Core 对象翻译成不同的 VM（或把不同 VM 翻译成不同 View）时，使用 `DispatchManager`（[DispatchManager.cs](../BabelRushR.Mvvm/Infrastructure/DispatchManager.cs)）：
+
+- 静态容器类标注 `[DispatchContainer]`，内部用 `DispatchManager.Create<TSource, TResult>(...)` 声明静态 `TypeDispatch`。
+- `DispatchManager.Initialize()` 扫描容器类、触发静态构造并冻结所有分发表；必须在首次查询前调用一次（游戏运行时在 `TestGamePlay._Ready()`，测试期在 `Mvvm.Test/PresenterBootstrap.cs` 的 `[ModuleInitializer]`）。
+- `TypeDispatch` 冻结时按 `Type.IsAssignableFrom` 偏序做拓扑排序（同层按程序集名与类型全名稳定排序）；查询时反向找最具体的匹配项并按运行时类型缓存，遇到不可比的多重匹配时记 ZLogger 警告并取后者。
+
+### 3. VM 树归属关系
+
+```
+GamePlayViewModel（不拥有 IGamePlay）
+ ├── Scene (SceneViewModel)                      ← Track，切换场景时旧树整体 Dispose
+ │    └── Objects: IReadOnlyNotifiableCollection<SceneObjectViewModel>
+ │          │  由 SceneObjectViewModels.Dispatch 按运行时类型创建：
+ │          ├── IEntity      ──► EntityViewModel ──► HealthBar (HealthBarViewModel)
+ │          └── ISceneObject ──► PlainSceneObjectViewModel
+ └── CardDeck (CardDeckViewModel)
+      └── HandPile: IReadOnlyNotifiableList<CardViewModel>
+           └── Actions: IReadOnlyNotifiableList<EntityActionViewModel>
+```
+
+---
+
+## 三、Godot：表现层绑定与交互
+
+### 1. 绑定基础与节点三段式
+
+- **`DataBinding.Binder`**：全局单例，注册了 `NotifiableCollectionSourceEndpointResolver` 以支持可通知集合。
+- **节点生命周期模板**：UI 节点脚本构造函数一律 `private`，对外暴露 `static New()` 从 `PackedScene` 实例化；`ViewModel` setter 中根据 `IsInsideTree()` 决定 `Rebind()` 或 `Unbind()`；`_EnterTree()` 调 `Rebind()`、`_ExitTree()` 调 `Unbind()`；`Rebind()` 第一行必须先 `Unbind()` 保证幂等。
+- **两类集合观察者**：无序集合（如 `SceneUI`）实现 `ISimpleCollectionObserver<T>`；保序列表（如 `CardActionsUI`、`HandCardsUI`）实现 `ISimpleListObserver<T>`。`BindCollection` 在构造绑定时会先做一次 `Clear` + 全量 `Add`。
+
+### 2. 多态场景视图（`SceneUI` & `SceneObjectViews`）
+
+`SceneUI` 绑定 `SceneViewModel.Objects`，收到新增项后通过 `SceneObjectViews.Dispatch.TryCreate(vm, out var view)` 创建继承自 `SceneObjectUI` 的节点：
+- `EntityViewModel` → `EntityUI`（绑定 `HealthBar.ViewModel` 与 `PositionX`）；
+- `PlainSceneObjectViewModel` → `null`（无视觉表现的纯逻辑物件不创建子节点）。
+
+注意 `HealthBar.cs` 中的绑定顺序：**必须先绑定 `MaxHP` 再绑定 `HP`**，因为 Godot `Range` 节点改 `MaxValue` 时不会重新推一次 `Value`，而设 `Value` 时会被当前 `MaxValue` 钳制。
+
+### 3. 手牌区与打牌链路（`HandCardsUI`）
+
+`HandCardsUI` 将集合绑定/生命周期留在 `HandCardsUI.cs`，将布局/Tween/指针交互拆在 `HandCardsUI.Presentation.cs`：
+
+- **圆弧几何**：使用 `CardCenter` 零尺寸节点作为所有 `CardUI` 的父节点，利用 `Control.Rotation` 表示圆弧角度，`OffsetTransformPosition.y = -radius` 沿 `-y` 推到圆弧上，同时关闭 `OffsetTransformVisualOnly` 让 Godot 命中与视觉同步。悬停缩放使用 `OffsetTransformScale` 而非节点 `Scale`（否则会连带放大半径）。
+- **动态悬停补偿**：`ComputeHoverLiftCorrection` 根据当前扇面与饱和扇面的高度差动态补足悬停牌抬升量，使不同手牌数量下被悬停牌的屏幕高度一致。
+- **层序**：不使用 `ZIndex`，通过 `CardCenter.MoveChild` 按「前段正序、后段倒序、焦点牌最后」重排子节点顺序。
+- **拖动、打出与回位**：
+  - 拖过场景里的 `PlayThreshold`（`Marker2D`）后松手（且非焦点丢失/数据替换触发的取消），触发 `CardPlayRequested` 事件，经 `DataBinding.Binder.BindEvent` 转发给 `CardDeckViewModel.TryPlayCard(card)`；
+  - 若打出未成功（如 AP 不足）或未过线松手，牌进入 `_returning` 状态飞回 `HandBasePosition`（飞行期间指针事件不改悬停），落位后由 `CardUnderPointer()` 按绘制从后往前命中并调用 `GetViewport().UpdateMouseCursorState()` 同步悬停。
+
+### 4. 内容包资产与本地化加载
+
+- `PckDataLoader`（`[AutoContentsLoader("/assets.pck")]`）：因 Godot `ProjectSettings.LoadResourcePack` 不支持直接从内存流加载，会先将流写入 Godot 临时文件再挂载。
+- `I18nDataLoader`（`[AutoContentsLoader("/local")]`）：按 locale 子目录扫描 `translations/*.toml`（经 `TranslationLoader` 拍平后以 `<pack>:<key>` 注入 `TranslationServer`）与 `redirections/*.toml`（经 `L10nAssetRedirectionLoader` 写入 `AssetLoader` 重定向表）。
+- `AssetLoader.Load<T>(path, key, extension, fallback)`：统一查找 `res://@assets/{NameSpace}/{path}/{Key}.{extension}`，并在查找前应用当前 `TranslationServer.GetLocale()` 的重定向。
+
+### 5. 开发期测试场景
+
+- `BabelRush/Test/TestGamePlay.tscn`：在 `_Ready()` 中加载 `Contents/`、调用 `DispatchManager.Initialize()`、创建含玩家与一个在场敌人的 `CommonGamePlay`、绑定 `GamePlayUI`，并提供按 `RegKey` 加牌与清空手牌测试按钮。
+- `BabelRush/Test/TestCard.tscn`：独立调参验证 `CardUI` 与 `CardActionUI` 的试验场。
+
+---
+
+## 四、典型数据流
+
+1. **属性变化（血量变化）**：
+   改 `entity.Health.HP` → `CommonEntityHealth` 钳制并触发 `PropertyChanged("HP")`（以及 `Updated` → `EntityBase.DetermineAlive()`）→ `HealthBarViewModel` 经 `PropertyChangeReactor` 通知 `HP` 与 `HPRatio` → `BindingBridge` 更新 `HealthBar` 的 `ProgressBar.Value`。
+2. **集合变化（物件加入场景）**：
+   `scene.AddObject(obj)` → `_objects.Add` 发通知 → `SceneViewModel.Objects` 经 `SceneObjectViewModels.Dispatch` 创建对应 VM → `SceneUI.Add` 经 `SceneObjectViews.Dispatch` 实例化并挂载节点 → `GamePlay.EventBus.Publish(SceneObjectAddedToSceneEvent)`。
+3. **打牌与伤害结算**：
+   `HandCardsUI` 拖过 `PlayThreshold` 松手 → `CardPlayRequested` → `CardDeckViewModel.TryPlayCard` → `CardDirector.TryPlayCard` 校验并扣除 AP → `PlayCard` 执行 `ConstantEntityActionTypes.Attack` → `Battle` 查最近对手 → `DamageManager.TryApplyTo` 按 `Block → Shield → HP` 扣减 → 牌移入 `DiscardPile`（触发 `HandCardsUI.RemoveAt` 与补牌检查）。
+4. **战斗进出**：
+   敌人首次加入 `BattleSide.Enemy` → 落定列表与 `IsInBattle = true` → 发布 `BattleUnitJoinedEvent` → 发布 `BattleStartedEvent`。最后一个敌人离场或死亡移除时反向触发 `BattleUnitLeftEvent` → `BattleEndedEvent`。
+
+---
+
+## 五、当前未接线与已知边界
+
+| 位置 | 当前现状 |
+| --- | --- |
+| `Battle` 的 Mvvm / UI | Core 已有 `Battle` 与全部战斗事件，尚未建立 `BattleViewModel` 及对应 UI 节点 |
+| `ILevel` 的 Mvvm / UI 与推进 | Core 已有 `ILevel` / `LevelMap` / `IRoomDefinition` / `ILevelDefinition`；尚无 `LevelViewModel` 与地图节点 UI，`CurrentRoom` / `PassedNodes` 尚未接入移动推进 |
+| 关卡与房间内容数据 | `LevelDefinition.Registry` 只有 `PlaceHolderLevelDefinition`，关卡生成器与实装房间定义尚未实现 |
+| `HealthBar` 护盾/格挡显示 | `HealthBarViewModel` 已暴露 `Shield`、`ShieldRatio`、`Block`，`HealthBar.cs` 目前仅绑定 `MaxHP` 与 `HP` |
+| 牌堆、AP 与目标高亮 UI | 抽牌堆/弃牌堆视图、AP 视图、卡牌选中目标高亮 UI 尚未实现；`TestGamePlay` 手牌由测试按钮加入 |
+| 自动化测试盲区 | Godot 侧的 `PckDataLoader` / `I18nDataLoader` / `TranslationLoader` / `AssetLoader` 及 `HandCardsUI` 交互均无自动化测试 |
+| `CollectionWrapper.Collection` 约束 | 底层以源元素为 `NotifiableDictionary` 键，要求源集合无重复元素（`IScene.Objects` 为 set，当前天然满足） |
+| 内容包加载约束 | `ContentsLoaderManager.LoadPacks` 为进程级一次性加载，失败后不复位状态；`.zip` 包需包含显式目录项以便 `ZipArchiveFileSystem` 识别 `/data`、`/local`、`/$assemblies` |
