@@ -35,12 +35,12 @@ public static class ConstantEntityActionTypes
 
     private static List<IEntityActionType> EntityActionTypes => field ??= [];
 
-    private static IEntityActionType New(string id, Action<DelegateEntityAction, EntityActionContext> action)
-    {
-        var type = new DelegateEntityActionType(RegKey.From("core", id), action);
-        EntityActionTypes.Add(type);
-        return type;
-    }
+    // private static IEntityActionType New(string id, Action<DelegateEntityAction, EntityActionContext> action)
+    // {
+    //     var type = new DelegateEntityActionType(RegKey.From("core", id), action);
+    //     EntityActionTypes.Add(type);
+    //     return type;
+    // }
 
     private static IEntityActionType New(string id, Action<ValuedDelegateEntityAction, EntityActionContext, int> action)
     {

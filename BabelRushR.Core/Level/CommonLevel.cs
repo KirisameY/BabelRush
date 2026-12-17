@@ -19,7 +19,7 @@ public sealed class CommonLevel(LevelMap map) : ObservableObject, ILevel
     public LevelNode CurrentRoom
     {
         get;
-        private set => SetProperty(ref field, value);
+        // private set => SetProperty(ref field, value); // todo: 隨玩家進度切換當前房間
     } = map.StartNode;
 
     private readonly NotifiableList<LevelNode> _placedNodes = [];

@@ -5,6 +5,8 @@ using BabelRushR.Mvvm.ViewModels;
 
 using Godot;
 
+using JetBrains.Annotations;
+
 using KirisameY.BindingBridge;
 using KirisameY.GenericUtils;
 
@@ -35,7 +37,7 @@ public partial class CardActionUI : Control
     private Optional<int> Value
     {
         get;
-        set
+        [UsedImplicitly] set
         {
             if (field == value) return;
             field              = value;

@@ -3,7 +3,7 @@ using BabelRushR.Core.EntityAction;
 
 namespace BabelRushR.Core.Entity.Damage;
 
-public abstract record DamageSource();
+public abstract record DamageSource;
 
 public abstract record EntityDamageSource(IEntity Attacker) : DamageSource;
 

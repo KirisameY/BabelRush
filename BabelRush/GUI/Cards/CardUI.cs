@@ -7,6 +7,8 @@ using BabelRushR.Mvvm.ViewModels;
 
 using Godot;
 
+using JetBrains.Annotations;
+
 using KirisameY.BindingBridge;
 using KirisameY.Registration.Data;
 
@@ -39,7 +41,7 @@ public partial class CardUI : Button
     private RegKey DisplayKey
     {
         get;
-        set
+        [UsedImplicitly] set
         {
             if (field == value) return;
             field         = value;

@@ -18,6 +18,7 @@ public sealed class TypeDispatch<TSource, TResult> : IDispatch
     where TSource : class
     where TResult : class
 {
+    // ReSharper disable once StaticMemberInGenericType
     private static readonly ILogger Logger = Logging.Logger(typeof(TypeDispatch<,>));
 
     private readonly Dictionary<Type, Func<TSource, TResult?>> _entries = [];

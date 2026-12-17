@@ -45,7 +45,7 @@ public partial class CardActionsUI : Control, ISimpleListObserver<EntityActionVi
     private void Rebind()
     {
         Unbind();
-        if (ViewModel is not { } viewModel) return;
+        if (ViewModel is null) return;
 
         _binds.AddRange(
             DataBinding.Binder.BindCollection(ViewModel, this, TypeA.Of<EntityActionViewModel>())
