@@ -1,5 +1,6 @@
 using System.ComponentModel;
 
+using BabelRushR.Core.Entity;
 using BabelRushR.Core.GamePlay;
 
 using KirisameY.NotifiableCollections.Collections;
@@ -19,6 +20,12 @@ public interface ILevel : INotifyPropertyChanged
     IReadOnlyNotifiableList<LevelNode> PassedNodes { get; }
 
     IReadOnlyNotifiableSet<LevelNode> SelectableNodes { get; }
+
+    LevelNode? GetRoomAt(double position);
+
+    bool TryGetRoomRange(LevelNode node, out RoomRange range);
+
+    LevelNode? GetRoomOf(IEntity entity);
 
     bool TrySelectNext(LevelNode node);
 

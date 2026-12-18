@@ -2,6 +2,7 @@ using BabelRushR.Core.GamePlay;
 using BabelRushR.Core.Level;
 using BabelRushR.Core.Scenery.Objects;
 
+using KirisameY.NotifiableCollections.EventArgs;
 using KirisameY.Registration.Data;
 
 namespace BabelRushR.Core.Test;
@@ -326,6 +327,212 @@ public class LevelTests
         Assert.Single(level.PlacedNodes);
         Assert.Empty(level.PassedNodes);
         Assert.False(level.TrySelectNext(level.CurrentFork));
+    }
+
+    [Fact]
+    public void Advancing_Player_Updates_CurrentRoom_And_PassedNodes_With_Notifications()
+    {
+        var builder = new LevelMapBuilder(new TestRoomDefinition(Key("root"), 10), new MapPosition(0.5, 0.9));
+        var aBuilder = builder.CreateNode(new TestRoomDefinition(Key("a"), 20), new MapPosition(0.5, 0.6));
+        var bBuilder = builder.CreateNode(new TestRoomDefinition(Key("b"), 15), new MapPosition(0.5, 0.3));
+        builder.StartNode.ConnectTo(aBuilder);
+        aBuilder.ConnectTo(bBuilder);
+
+        var map = builder.Build();
+        var root = Get(map, "root");
+        var a = Get(map, "a");
+        var b = Get(map, "b");
+
+        var pc = new TestEntity(maxHP: 10);
+        var level = new CommonLevel(map);
+        var game = CommonGamePlay.Create((ulong)Random.Shared.NextInt64(), pc, level: new TestLevelDefinition(level));
+        Assert.True(level.TrySelectNext(a));
+
+        var propertyChanges = new List<string?>();
+        level.PropertyChanged += (_, args) => propertyChanges.Add(args.PropertyName);
+        var addedPassed = new List<LevelNode>();
+        level.PassedNodes.ListUpdated += (_, args) =>
+        {
+            if (args is IListItemAddedEventArgs<LevelNode> added)
+                addedPassed.AddRange(added.AddedItems);
+        };
+
+        pc.Position = 10;
+
+        Assert.Same(a, level.CurrentRoom);
+        Assert.Equal([root], level.PassedNodes);
+        Assert.Contains(nameof(ILevel.CurrentRoom), propertyChanges);
+        Assert.Equal([root], addedPassed);
+        Assert.Same(a, level.GetRoomOf(pc));
+
+        pc.Position = 30;
+
+        Assert.Same(b, level.CurrentRoom);
+        Assert.Equal([root, a], level.PassedNodes);
+        Assert.Same(b, level.GetRoomOf(pc));
+        Assert.Contains(b, game.Level.PlacedNodes);
+    }
+
+    [Fact]
+    public void Room_Event_Subscribers_Observe_Updated_Level_State_Even_After_SetLevel()
+    {
+        var pc = new TestEntity(maxHP: 10);
+        var game = CommonGamePlay.Create((ulong)Random.Shared.NextInt64(), pc);
+
+        LevelNode? observedRoom = null;
+        LevelNode[]? observedPassed = null;
+        LevelNode? observedRoomOfPc = null;
+        game.EventBus.Subscribe<EntityEnteredRoomEvent>(e =>
+        {
+            if (e.Entity != pc) return;
+            observedRoom = game.Level.CurrentRoom;
+            observedPassed = [.. game.Level.PassedNodes];
+            observedRoomOfPc = game.Level.GetRoomOf(pc);
+        });
+
+        var builder = new LevelMapBuilder(new TestRoomDefinition(Key("root"), 10), new MapPosition(0.5, 0.9));
+        var nextBuilder = builder.CreateNode(new TestRoomDefinition(Key("next"), 15), new MapPosition(0.5, 0.4));
+        builder.StartNode.ConnectTo(nextBuilder);
+        var map = builder.Build();
+        var root = Get(map, "root");
+        var next = Get(map, "next");
+        var nextLevel = new CommonLevel(map);
+
+        game.SetLevel(new TestLevelDefinition(nextLevel));
+        Assert.True(nextLevel.TrySelectNext(next));
+
+        pc.Position = 12;
+
+        Assert.Same(next, observedRoom);
+        Assert.NotNull(observedPassed);
+        Assert.Equal([root], observedPassed);
+        Assert.Same(next, observedRoomOfPc);
+    }
+
+    [Fact]
+    public void Skipping_Rooms_And_Zero_Length_Rooms_Backfills_PassedNodes_In_Order()
+    {
+        var builder = new LevelMapBuilder(new TestRoomDefinition(Key("root"), 10), new MapPosition(0.5, 0.9));
+        var zeroBuilder = builder.CreateNode(new TestRoomDefinition(Key("zero"), 0), new MapPosition(0.5, 0.7));
+        var midBuilder = builder.CreateNode(new TestRoomDefinition(Key("mid"), 20), new MapPosition(0.5, 0.5));
+        var targetBuilder = builder.CreateNode(new TestRoomDefinition(Key("target"), 15), new MapPosition(0.5, 0.3));
+        builder.StartNode.ConnectTo(zeroBuilder);
+        zeroBuilder.ConnectTo(midBuilder);
+        midBuilder.ConnectTo(targetBuilder);
+
+        var map = builder.Build();
+        var root = Get(map, "root");
+        var zero = Get(map, "zero");
+        var mid = Get(map, "mid");
+        var target = Get(map, "target");
+
+        var pc = new TestEntity(maxHP: 10);
+        var level = new CommonLevel(map);
+        CommonGamePlay.Create((ulong)Random.Shared.NextInt64(), pc, level: new TestLevelDefinition(level));
+        Assert.True(level.TrySelectNext(zero));
+
+        pc.Position = 32;
+
+        Assert.Same(target, level.CurrentRoom);
+        Assert.Equal([root, zero, mid], level.PassedNodes);
+    }
+
+    [Fact]
+    public void Moving_Backward_Updates_CurrentRoom_While_Keeping_PassedNodes_Monotonic()
+    {
+        var builder = new LevelMapBuilder(new TestRoomDefinition(Key("root"), 10), new MapPosition(0.5, 0.9));
+        var aBuilder = builder.CreateNode(new TestRoomDefinition(Key("a"), 20), new MapPosition(0.5, 0.5));
+        builder.StartNode.ConnectTo(aBuilder);
+
+        var map = builder.Build();
+        var root = Get(map, "root");
+        var a = Get(map, "a");
+
+        var pc = new TestEntity(maxHP: 10);
+        var level = new CommonLevel(map);
+        CommonGamePlay.Create((ulong)Random.Shared.NextInt64(), pc, level: new TestLevelDefinition(level));
+        Assert.True(level.TrySelectNext(a));
+
+        pc.Position = 15;
+        Assert.Same(a, level.CurrentRoom);
+        Assert.Equal([root], level.PassedNodes);
+
+        pc.Position = 4;
+        Assert.Same(root, level.CurrentRoom);
+        Assert.Equal([root], level.PassedNodes);
+
+        pc.Position = 18;
+        Assert.Same(a, level.CurrentRoom);
+        Assert.Equal([root], level.PassedNodes);
+    }
+
+    [Fact]
+    public void Leaving_Left_Boundary_Or_Dying_Does_Not_Advance_PassedNodes_While_Exiting_End_Does()
+    {
+        var builder = new LevelMapBuilder(new TestRoomDefinition(Key("root"), 10), new MapPosition(0.5, 0.9));
+        var aBuilder = builder.CreateNode(new TestRoomDefinition(Key("a"), 15), new MapPosition(0.5, 0.5));
+        var bBuilder = builder.CreateNode(new TestRoomDefinition(Key("b"), 10), new MapPosition(0.25, 0.2));
+        var cBuilder = builder.CreateNode(new TestRoomDefinition(Key("c"), 10), new MapPosition(0.75, 0.2));
+        builder.StartNode.ConnectTo(aBuilder);
+        aBuilder.ConnectTo(bBuilder);
+        aBuilder.ConnectTo(cBuilder);
+
+        var map = builder.Build();
+        var root = Get(map, "root");
+        var a = Get(map, "a");
+        var b = Get(map, "b");
+
+        var pc = new TestEntity(maxHP: 10);
+        var level = new CommonLevel(map);
+        var game = CommonGamePlay.Create((ulong)Random.Shared.NextInt64(), pc, level: new TestLevelDefinition(level));
+        Assert.True(level.TrySelectNext(a));
+
+        pc.Position = -1;
+        Assert.Same(root, level.CurrentRoom);
+        Assert.Empty(level.PassedNodes);
+
+        pc.Position = 12;
+        Assert.Same(a, level.CurrentRoom);
+        Assert.Equal([root], level.PassedNodes);
+
+        pc.Position = 25;
+        Assert.Same(a, level.CurrentRoom);
+        Assert.Equal([root, a], level.PassedNodes);
+
+        // 放置緊鄰的下一房間後應無縫進入；在該房內因死亡離場，不應把最後房間標記為通過。
+        Assert.True(level.TrySelectNext(b));
+        Assert.Same(b, level.CurrentRoom);
+        Assert.Equal([root, a], level.PassedNodes);
+
+        pc.Health.HP = 0;
+        game.Update(0.016);
+
+        Assert.Same(b, level.CurrentRoom);
+        Assert.Equal([root, a], level.PassedNodes);
+    }
+
+    [Fact]
+    public void Non_Player_Entities_Entering_Or_Leaving_Rooms_Do_Not_Change_Level_Progress()
+    {
+        var builder = new LevelMapBuilder(new TestRoomDefinition(Key("root"), 10), new MapPosition(0.5, 0.9));
+        var aBuilder = builder.CreateNode(new TestRoomDefinition(Key("a"), 20), new MapPosition(0.5, 0.5));
+        builder.StartNode.ConnectTo(aBuilder);
+
+        var map = builder.Build();
+        var root = Get(map, "root");
+        var a = Get(map, "a");
+
+        var pc = new TestEntity(maxHP: 10) { Position = 2 };
+        var enemy = new TestEntity(maxHP: 5) { Position = 12 };
+        var level = new CommonLevel(map);
+        var game = CommonGamePlay.Create((ulong)Random.Shared.NextInt64(), pc, level: new TestLevelDefinition(level));
+        Assert.True(level.TrySelectNext(a));
+
+        game.Scene.AddObject(enemy);
+        enemy.Position = 35;
+
+        Assert.Same(root, level.CurrentRoom);
+        Assert.Empty(level.PassedNodes);
     }
 
     private sealed class NonEntityRoomDefinition(RegKey id, double length) : IRoomDefinition

@@ -1,4 +1,5 @@
 using BabelRushR.Core.Common;
+using BabelRushR.Core.Entity;
 using BabelRushR.Core.GamePlay;
 using BabelRushR.Core.Scenery.Objects;
 
@@ -11,6 +12,12 @@ public sealed class CommonLevel(LevelMap map) : ObservableObject, ILevel
     public CommonLevel() : this(LevelMap.Empty) { }
 
     private double _nextStart;
+    private readonly Dictionary<LevelNode, int> _placedNodeIndices = [];
+    private readonly Dictionary<LevelNode, RoomRange> _roomRanges = [];
+    private readonly List<(LevelNode Node, RoomRange Range)> _searchableRooms = [];
+    private int _passedCount;
+
+    private EntityRoomTracker RoomTracker => field ??= new(GetRoomAt, HandleEntityRoomEvent);
 
     private IGamePlay GamePlay { get => field ?? throw new InvalidOperationException($"{nameof(CommonLevel)} uninitialized"); set; }
 
@@ -19,7 +26,7 @@ public sealed class CommonLevel(LevelMap map) : ObservableObject, ILevel
     public LevelNode CurrentRoom
     {
         get;
-        // private set => SetProperty(ref field, value); // todo: 隨玩家進度切換當前房間
+        private set => SetProperty(ref field, value);
     } = map.StartNode;
 
     private readonly NotifiableList<LevelNode> _placedNodes = [];
@@ -42,6 +49,28 @@ public sealed class CommonLevel(LevelMap map) : ObservableObject, ILevel
             _selectableNodes.UnionWith(value.NextNodes);
         }
     } = map.StartNode;
+
+    public LevelNode? GetRoomAt(double position)
+    {
+        if (!double.IsFinite(position) || _searchableRooms.Count == 0) return null;
+
+        var lo = 0;
+        var hi = _searchableRooms.Count - 1;
+        while (lo <= hi)
+        {
+            var mid = lo + ((hi - lo) >> 1);
+            var (node, range) = _searchableRooms[mid];
+            if (position < range.Start) hi = mid - 1;
+            else if (position >= range.End) lo = mid + 1;
+            else return node;
+        }
+
+        return null;
+    }
+
+    public bool TryGetRoomRange(LevelNode node, out RoomRange range) => _roomRanges.TryGetValue(node, out range);
+
+    public LevelNode? GetRoomOf(IEntity entity) => RoomTracker.GetRoomOf(entity);
 
     public bool TrySelectNext(LevelNode node)
     {
@@ -68,11 +97,16 @@ public sealed class CommonLevel(LevelMap map) : ObservableObject, ILevel
     private void Place(IReadOnlyList<LevelNode> chain, IGamePlay gamePlay)
     {
         var contents = new List<(RoomContent Content, double Start)>();
+        var placedRanges = new List<(LevelNode Node, RoomRange Range)>(chain.Count);
         var start = _nextStart;
 
         foreach (var node in chain)
         {
             var length = node.Definition.Length;
+            if (!double.IsFinite(length) || length < 0)
+                throw new ArgumentOutOfRangeException(nameof(chain), length, "Room length must be a finite non-negative number.");
+
+            placedRanges.Add((node, new RoomRange(start, start + length)));
             foreach (var content in node.Definition.CreateContents())
             {
                 contents.Add((content, start));
@@ -91,7 +125,16 @@ public sealed class CommonLevel(LevelMap map) : ObservableObject, ILevel
             sceneObjs.Add(content.Content);
         }
 
-        foreach (var node in chain) _placedNodes.Add(node);
+        // 先落定房间空间索引，确保后续 Scene.AddObject 发布入场事件时能立刻定位实体所在房间。
+        foreach (var (node, range) in placedRanges)
+        {
+            _placedNodeIndices[node] = _placedNodes.Count;
+            _placedNodes.Add(node);
+            _roomRanges[node] = range;
+            if (range.Length > 0) _searchableRooms.Add((node, range));
+        }
+
+        _nextStart = start;
 
         for (var i = 0; i < contents.Count; i++)
         {
@@ -101,16 +144,63 @@ public sealed class CommonLevel(LevelMap map) : ObservableObject, ILevel
                 throw new InvalidOperationException("Room content is already present in the scene.");
         }
 
-        _nextStart = start;
+        RoomTracker.RefreshUntrackedPositions();
+    }
+
+    private void HandleEntityRoomEvent(EntityRoomEvent e)
+    {
+        if (e.Entity != GamePlay.PlayerState.PCEntity) return;
+        if (!_placedNodeIndices.TryGetValue(e.Room, out var index)) return;
+
+        switch (e)
+        {
+            case EntityEnteredRoomEvent:
+                CurrentRoom = e.Room;
+                AdvancePassedUpTo(index);
+                break;
+            case EntityLeftRoomEvent:
+                if (e.Entity.Scene == GamePlay.Scene
+                    && _roomRanges.TryGetValue(e.Room, out var range)
+                    && e.Entity.Position >= range.End)
+                {
+                    AdvancePassedUpTo(index + 1);
+                }
+                break;
+        }
+    }
+
+    private void AdvancePassedUpTo(int exclusiveEndIndex)
+    {
+        while (_passedCount < exclusiveEndIndex)
+        {
+            _passedNodes.Add(_placedNodes[_passedCount]);
+            _passedCount++;
+        }
     }
 
     internal void Attach(IGamePlay gamePlay)
     {
         GamePlay = gamePlay;
-        Place([CurrentRoom], GamePlay);
+        RoomTracker.Attach(gamePlay);
+        try
+        {
+            Place([CurrentRoom], gamePlay);
+        }
+        catch
+        {
+            RoomTracker.Detach();
+            GamePlay = null!;
+            throw;
+        }
     }
 
     void ILevel.Attach(IGamePlay gamePlay) => Attach(gamePlay);
-    internal void Unattach() => GamePlay = null!; // 似乎破壞了nullable但是無妨，在Unattach狀態下調用功能本就是非法的，這會讓它一如預期地拋出異常
+
+    internal void Unattach()
+    {
+        RoomTracker.Detach();
+        GamePlay = null!; // 似乎破壞了nullable但是無妨，在Unattach狀態下調用功能本就是非法的，這會讓它一如預期地拋出異常
+    }
+
     void ILevel.Unattach() => Unattach();
 }

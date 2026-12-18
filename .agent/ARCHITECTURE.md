@@ -102,6 +102,9 @@ KirisameY.EventBus.BaseEvent
        │     ├── SceneObjectRemovedFromSceneEvent
        │     └── EntityEvent(IEntity Entity)
        │           ├── EntityDiedEvent
+       │           ├── EntityRoomEvent(IEntity Entity, LevelNode Room)
+       │           │     ├── EntityEnteredRoomEvent
+       │           │     └── EntityLeftRoomEvent
        │           └── EntityDamageEvent(EntityDamage Damage, IEntity Entity)
        │                 ├── EntityDamageRequestEvent (ICancelableEvent)
        │                 ├── EntityDamageBeforeEvent  (含可修饰 Value)
@@ -169,10 +172,10 @@ KirisameY.EventBus.BaseEvent
 - **两段式建图**：`LevelMapBuilder` + `LevelNodeBuilder` 搭建可变图后调用 `Build(start)` 校验（`MapPosition` 在 `[0, 1]²`、长度有效、全可达、无环、无重复边）并反向烘焙成不可变的 `LevelMap` / `LevelNode`。
 - **职责边界**：`IRoomDefinition`（注册表 `RoomDefinition.Registry`，路径 `/rooms`）持有 `ID`、`Length` 与 `CreateContents()`；`ILevelDefinition`（注册表 `LevelDefinition.Registry`）负责 `GenerateLevel(IGamePlay)`。
 - **推进语义（`CommonLevel`）**：
-  - `Attach(gamePlay)` 时立即放置 `CurrentRoom`（即 `StartNode`）；
+  - `Attach(gamePlay)` 时立即挂载 `EntityRoomTracker` 并放置 `CurrentRoom`（即 `StartNode`）；
   - `SelectableNodes`（`IReadOnlyNotifiableSet<LevelNode>`）始终同步为 `CurrentFork.NextNodes`；
-  - `TrySelectNext(node)` 验证 `node` 可选后，从 `node` 沿唯一后继链一直走到下一个多出口岔路或终点，将整段房间内容按 `Length` 累加偏移放入 `Scene`（先全量校验所有 `ISceneObject` 既不重复也不在当前场景中，再写入 `PlacedNodes` 与场景），最后推进 `CurrentFork` 到链尾。
-  - `CurrentRoom` 与 `PassedNodes` 的推进留待玩家移动/房间进出逻辑接入。
+  - `TrySelectNext(node)` 验证 `node` 可选后，从 `node` 沿唯一后继链一直走到下一个多出口岔路或终点，先全量校验所有 `ISceneObject` 既不重复也不在当前场景中且房间长度有效（有限非负），再写入 `PlacedNodes` 与房间区间表（[RoomRange.cs](../BabelRushR.Core/Level/RoomRange.cs)），随后将物体按 `Length` 累加偏移放入 `Scene` 并重算未进房实体的所在房间，最后推进 `CurrentFork` 到链尾。
+  - **房间进出判定与进度推进**（[EntityRoomTracker.cs](../BabelRushR.Core/Level/EntityRoomTracker.cs)、[RoomEvents.cs](../BabelRushR.Core/Level/RoomEvents.cs)）：每个已放置房间占据半开区间 `[Start, End)`（`Length == 0` 房间不可进入），`ILevel` 提供 `GetRoomAt`、`TryGetRoomRange`、`GetRoomOf` 查询；所有在场 `IEntity` 的入场/离场、场景替换与 `Position` 变更由 `EntityRoomTracker` 响应式判定并在状态落定后经防重入队列发布 `EntityLeftRoomEvent` / `EntityEnteredRoomEvent`。玩家实体进入房间时同步推进 `CurrentRoom` 并将之前节点补齐到 `PassedNodes`；从右边界离开（`Position >= End`）时将该房计入 `PassedNodes`，之后才发布对应房间事件。
 
 ### 9. Numeric：统一修饰顺序与钳制通知顺序
 
@@ -286,7 +289,7 @@ GamePlayViewModel（不拥有 IGamePlay）
 | 位置 | 当前现状 |
 | --- | --- |
 | `Battle` 的 Mvvm / UI | Core 已有 `Battle` 与全部战斗事件，尚未建立 `BattleViewModel` 及对应 UI 节点 |
-| `ILevel` 的 Mvvm / UI 与推进 | Core 已有 `ILevel` / `LevelMap` / `IRoomDefinition` / `ILevelDefinition`；尚无 `LevelViewModel` 与地图节点 UI，`CurrentRoom` / `PassedNodes` 尚未接入移动推进 |
+| `ILevel` 的 Mvvm / UI | Core 已有 `ILevel` / `LevelMap` / `IRoomDefinition` / `ILevelDefinition` 及房间进出与进度推进；尚无 `LevelViewModel` 与地图节点 UI |
 | 关卡与房间内容数据 | `LevelDefinition.Registry` 只有 `PlaceHolderLevelDefinition`，关卡生成器与实装房间定义尚未实现 |
 | `HealthBar` 护盾/格挡显示 | `HealthBarViewModel` 已暴露 `Shield`、`ShieldRatio`、`Block`，`HealthBar.cs` 目前仅绑定 `MaxHP` 与 `HP` |
 | 牌堆、AP 与目标高亮 UI | 抽牌堆/弃牌堆视图、AP 视图、卡牌选中目标高亮 UI 尚未实现；`TestGamePlay` 手牌由测试按钮加入 |
