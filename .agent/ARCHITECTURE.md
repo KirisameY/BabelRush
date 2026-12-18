@@ -43,7 +43,7 @@
 | `Battle` | 战斗状态、双方阵营与遇敌触发 | `Battle`、`BattleAttachment`、`BattleSide`、`BattleEvent` 分支、`EnemyEncounterTriggerObject`、`EnemyGroupExpression` |
 | `Scenery` / `Scenery.Objects` | 场景与多态场景物件 | `IScene` / `CommonScene`、`ISceneObject` / `SceneObjectBase`、`PlayerTriggerObject`、`ISceneObjectExpression`、`SceneObjectPlacement` |
 | `Level` | 不可变关卡图、房间与关卡定义 | `ILevel` / `CommonLevel`、`LevelMap`、`LevelNode`、`LevelMapBuilder`、`IRoomDefinition`、`ILevelDefinition` |
-| `Entity` / `Health` / `Damage` / `Types` | 场上单位、血盾格挡、伤害管道、实体注册表 | `IEntity`、`EntityBase`、`IEntityExpression`、`EntityTypeExpression`、`IEntityHealth` / `CommonEntityHealth`、`DamageManager`、`EntityType` |
+| `Entity` / `Health` / `Damage` / `Types` / `Behaviors` | 场上单位、血盾格挡、伤害管道、实体与行为注册表 | `IEntity`、`EntityBase`、`IEntityExpression`、`EntityTypeExpression`、`IEntityHealth` / `CommonEntityHealth`、`DamageManager`、`EntityType`、`IEntityBehavior`、`IEntityBehaviorType`、`EntityBehaviorType` |
 | `Card` / `Operations` / `Types` | 卡牌、牌堆、打牌调度、卡牌注册表 | `ICard`、`ICardDeck` / `CommonCardDeck`、`CardDirector`、`CardType`、`ConstantCardTypes` |
 | `EntityAction` / `Types` | 动作效果与模板注册表 | `IEntityAction`、`DelegateEntityAction`、`EntityActionContext`、`EntityActionType`、`ConstantEntityActionTypes` |
 | `Numeric` | 可修饰数值顺序与常用修饰器 | `CommonNumericModifyOrder`、`CommonBaseAdditionModifier`、`CommonLimitModifier` |
@@ -145,7 +145,10 @@ KirisameY.EventBus.BaseEvent
   - `HP` / `Shield` / `Block` 变更时触发 `Updated` 事件，`EntityBase` 订阅该事件调用 `DetermineAlive()`。
 - **伤害管道（`gamePlay.DamageManager`）**：
   `TryApplyTo(EntityDamage, target)` 依次走：`EntityDamageRequestEvent`（可取消）→ `EntityDamageBeforeEvent`（数值可挂修饰器）→ 记录快照后按 **`Block → Shield → HP`** 顺序扣除 → 发布 `EntityDamageAfterEvent`。
-- **实体模板**：`IEntityType` / `RecordEntityType` / `EntityType.Registry`（注册路径 `/entities`，根键 `"entity"`，fallback 为 `PlaceHolderEntityType`）。
+- **实体模板与行为**：
+  - 实体模板：`IEntityType` / `RecordEntityType` / `DelayedRecordEntityType` / `EntityType.Registry`（注册路径 `/entities`，根键 `"entity"`，fallback 为 `PlaceHolderEntityType`）；`IEntityType` 默认多态派生类型为 `DelayedRecordEntityType`，其 `Behaviors` 标注 `[TomlSingleOrArray]`（支持单字符串或数组，省略时为空列表），在 `CreateEntity()` 时通过 `EntityBehaviorType.Registry` 解析为 `RecordEntityType`。
+  - 实体行为：`IEntityBehavior`（`Update(IEntity entity, double delta)`）与模板 `IEntityBehaviorType`（`[TomlPolymorphic]` + `CreateBehavior()`），注册表 `EntityBehaviorType.Registry`（注册路径 `/behaviors`，根键 `"behavior"`，含 `ConstantEntityBehaviorTypes` 代码注册与 `PlaceHolderEntityBehaviorType` 回退）。附带占位实现 `PlaceHolderEntityBehavior` 与委托实现 `DelegateEntityBehavior` / `DelegateEntityBehaviorType`。
+  - `RecordTypedEntity` 在构造时为每个实体独立实例化 `_behaviors`，并在 `DoUpdate` 中按顺序分发 `behavior.Update(this, delta)`（前序行为致死时通过 `!IsAlive` 立即短路后续行为）。
 
 ### 6. Battle：双方阵营与战斗状态
 
@@ -194,7 +197,7 @@ KirisameY.EventBus.BaseEvent
   6. 扫描 `[AutoContentsLoader]` 自动实例化并注册加载器，同时调用 `SerializingOptions.CollectOptions()`；
   7. 按顺序对每个包匹配已注册路径执行 `loader.Load(packId, entry)`；
   8. `finally` 统一释放所有包文件系统并按引用去重释放 `IDisposable` 加载器。
-- **数据注册表（`DataRegistrationManager`）**：内置 `[AutoContentsLoader("/data")]` 的 `DataLoader` 在创建时扫描 `[DataRegisterInitialize]` 并通过 `RuntimeHelpers.RunClassConstructor` 触发所有静态注册表初始化（当前含 `CardType`、`EntityType`、`EntityActionType`、`RoomDefinition`、`LevelDefinition`），在 `DataLoader.Dispose()` 时触发 `RegisterDone` 冻结注册表。
+- **数据注册表（`DataRegistrationManager`）**：内置 `[AutoContentsLoader("/data")]` 的 `DataLoader` 在创建时扫描 `[DataRegisterInitialize]` 并通过 `RuntimeHelpers.RunClassConstructor` 触发所有静态注册表初始化（当前含 `CardType`、`EntityType`、`EntityBehaviorType`、`EntityActionType`、`RoomDefinition`、`LevelDefinition`），在 `DataLoader.Dispose()` 时触发 `RegisterDone` 冻结注册表。
 - **TOML 反序列化配置收集（`SerializingOptions.CollectOptions()`）**：一次性扫描 `[TomlBaseType<TBase>("disc")]`、`[TomlConverterFor]` / `ICollectableConverter<TSelf>`（后者优先）、`[TomlTypeInfo]` + `ICollectableTypeInfo<TSelf>`。扫描复用 `AttributedTypeScanner`（只扫 Core 及直接引用 Core 的非动态程序集，按程序集名 → 类型全名稳定排序）。
 
 ---

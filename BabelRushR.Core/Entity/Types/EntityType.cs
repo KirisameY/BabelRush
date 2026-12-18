@@ -1,5 +1,4 @@
-﻿using BabelRushR.Core.Card.Types;
-using BabelRushR.Core.Common;
+﻿using BabelRushR.Core.Common;
 using BabelRushR.Core.Data;
 
 using KirisameY.Registration.Registering;
@@ -12,7 +11,7 @@ namespace BabelRushR.Core.Entity.Types;
 [DataRegisterInitialize]
 public static class EntityType
 {
-    public static ILogger Logger => field ??= Logging.Logger(typeof(CardType));
+    public static ILogger Logger => field ??= Logging.Logger(typeof(EntityType));
 
     public static IEntityType Fallback => PlaceHolderEntityType.Instance;
 

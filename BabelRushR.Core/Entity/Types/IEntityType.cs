@@ -7,7 +7,7 @@ using Tomlyn.Serialization;
 namespace BabelRushR.Core.Entity.Types;
 
 [TomlPolymorphic]
-[TomlDerivedType(typeof(RecordEntityType))]
+[TomlDerivedType(typeof(DelayedRecordEntityType))]
 public interface IEntityType
 {
     [Immutable] public RegKey ID { get; }
