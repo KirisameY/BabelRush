@@ -19,7 +19,7 @@ public sealed record CardChoiceLootTable(
         if (ChoiceCount <= 0 || PickCount <= 0) yield break;
 
         var pool = Card.Pools.CardPool.Registry[CardPool];
-        var rolled = pool.Roll(gamePlay.Randoms.GetRandomizer(RandomScope), ChoiceCount, Unique);
+        var rolled = pool.GetBaked().Roll(gamePlay.Randoms.GetRandomizer(RandomScope), ChoiceCount, Unique);
         if (rolled.Count == 0) yield break;
 
         yield return new CardChoiceReward([.. rolled], Math.Min(PickCount, rolled.Count));

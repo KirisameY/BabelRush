@@ -81,7 +81,7 @@ public class LootAndBattleSettlementTests
     }
 
     [Fact]
-    public void CompositeLootTable_Generates_All_Child_Rewards_And_Guards_Cycles()
+    public void CompositeLootTable_Generates_All_Child_Rewards_And_Throws_On_Cycles()
     {
         using var _cards = RegistryTestAccessor.IsolateEntries(CardType.Registry);
         using var _pools = RegistryTestAccessor.IsolateEntries(CardPool.Registry);
@@ -91,11 +91,13 @@ public class LootAndBattleSettlementTests
         var poolKey = Key("lt_pool");
         var leafKey = Key("lt_leaf");
         var compKey = Key("lt_comp");
+        var cycleKey = Key("lt_cycle");
 
         RegistryTestAccessor.SetEntry(CardType.Registry, cardKey, new RecordCardType(cardKey, 1, []));
         RegistryTestAccessor.SetEntry(CardPool.Registry, poolKey, new ExplicitCardPool(poolKey, [new(cardKey)]));
         RegistryTestAccessor.SetEntry(LootTable.Registry, leafKey, new CardChoiceLootTable(leafKey, poolKey, ChoiceCount: 3, PickCount: 2));
-        RegistryTestAccessor.SetEntry(LootTable.Registry, compKey, new CompositeLootTable(compKey) { Tables = [leafKey, compKey, leafKey] });
+        RegistryTestAccessor.SetEntry(LootTable.Registry, compKey, new CompositeLootTable(compKey) { Tables = [leafKey, leafKey] });
+        RegistryTestAccessor.SetEntry(LootTable.Registry, cycleKey, new CompositeLootTable(cycleKey) { Tables = [leafKey, cycleKey] });
 
         using var _freezeCards = RegistryTestAccessor.FreezeTemporarily(CardType.Registry);
         using var _freezePools = RegistryTestAccessor.FreezeTemporarily(CardPool.Registry);
@@ -109,6 +111,9 @@ public class LootAndBattleSettlementTests
         Assert.Single(first.Choices);
         // PickCount 应钳制到实际抽出的卡牌数。
         Assert.Equal(1, first.PickCount);
+
+        Assert.Throws<InvalidOperationException>(() => LootTable.Registry[cycleKey].GenerateRewards(gamePlay));
+        Assert.Throws<InvalidOperationException>(() => LootTable.Registry[cycleKey].GenerateRewards(gamePlay));
     }
 
     [Fact]

@@ -1,27 +1,14 @@
-using System.Diagnostics.CodeAnalysis;
-
-using BabelRushR.Core.Card.Types;
-
-using KirisameY.Randomizer;
 using KirisameY.Registration.Data;
 
 namespace BabelRushR.Core.Card.Pools;
 
-public sealed record PlaceHolderCardPool : CardPoolBase
+public sealed class PlaceHolderCardPool : ICardPool
 {
-    private PlaceHolderCardPool() : base(RegKey.From("core", "404")) { }
+    private PlaceHolderCardPool() { }
 
     public static PlaceHolderCardPool Instance => field ??= new();
 
-    internal override bool HasAvailable(ISet<RegKey>? excludedCardIds, ISet<RegKey> visitedPools) => false;
+    public RegKey ID => field ??= RegKey.From("core", "404");
 
-    internal override bool TryRollOne(
-        IRandomizer randomizer,
-        ISet<RegKey>? excludedCardIds,
-        ISet<RegKey> visitedPools,
-        [MaybeNullWhen(false)] out ICardType card)
-    {
-        card = null;
-        return false;
-    }
+    public BakedCardPool GetBaked() => BakedCardPool.Empty;
 }

@@ -1,3 +1,5 @@
+using System.Collections.Immutable;
+
 using BabelRushR.Core.Card.Pools;
 using BabelRushR.Core.Card.Types;
 using BabelRushR.Core.Common.Serializing;
@@ -17,7 +19,7 @@ public class CardPoolTests
     private static RegKey Key(string name) => RegKey.From("test", name);
 
     [Fact]
-    public void DelayedRecordCardType_Deserializes_Tags_As_Single_Array_Or_Omitted()
+    public void DelayedRecordCardType_Deserializes_Tags_As_ImmutableHashSet()
     {
         var options = SerializingOptions.WithDefaultNamespace("pack");
 
@@ -26,26 +28,54 @@ public class CardPoolTests
             cost = 1
             tags = "attack"
             """, options));
-        Assert.Equal([RegKey.From("pack", "attack")], ((ICardType)single).Tags);
+        Assert.IsType<ImmutableHashSet<RegKey>>(single.Tags);
+        Assert.Equal([RegKey.From("pack", "attack")], single.Tags);
 
         var multi = Assert.IsType<DelayedRecordCardType>(TomlSerializer.Deserialize<ICardType>("""
             id = "b"
             cost = 2
-            tags = ["attack", "other:fire"]
+            tags = ["attack", "other:fire", "attack"]
             """, options));
         Assert.Equal(
             new HashSet<RegKey> { RegKey.From("pack", "attack"), RegKey.From("other", "fire") },
-            ((ICardType)multi).Tags);
+            multi.Tags);
 
         var omitted = Assert.IsType<DelayedRecordCardType>(TomlSerializer.Deserialize<ICardType>("""
             id = "c"
             cost = 0
             """, options));
-        Assert.Empty(((ICardType)omitted).Tags);
+        Assert.Empty(omitted.Tags);
     }
 
     [Fact]
-    public void ExplicitCardPool_Rolls_Weighted_Unique_And_Skips_NonPositive_Weights()
+    public void BakedCardPool_Create_Filters_Invalid_Aggregates_Duplicates_And_Computes_PrefixSums()
+    {
+        var a = new RecordCardType(Key("bp_a"), 1, []);
+        var b = new RecordCardType(Key("bp_b"), 1, []);
+        var zero = new RecordCardType(Key("bp_zero"), 1, []);
+
+        var baked = BakedCardPool.Create([
+            (a, 2.0),
+            (zero, 0.0),
+            (b, 3.0),
+            (a, 1.5),
+            (zero, -1.0),
+            (zero, double.NaN),
+        ]);
+
+        Assert.Equal(2, baked.Entries.Length);
+        Assert.Same(a, baked.Entries[0].Card);
+        Assert.Equal(3.5, baked.Entries[0].Weight, 10);
+        Assert.Equal(3.5, baked.Entries[0].CumulativeWeight, 10);
+        Assert.Same(b, baked.Entries[1].Card);
+        Assert.Equal(3.0, baked.Entries[1].Weight, 10);
+        Assert.Equal(6.5, baked.Entries[1].CumulativeWeight, 10);
+        Assert.Equal(6.5, baked.TotalWeight, 10);
+        Assert.Null(BakedCardPool.Empty.RollOne(new XorShiftStarGenerator(1)));
+    }
+
+    [Fact]
+    public void ExplicitCardPool_Rolls_Weighted_Unique_And_Repeated()
     {
         using var _cards = RegistryTestAccessor.IsolateEntries(CardType.Registry);
 
@@ -64,15 +94,54 @@ public class CardPoolTests
                 new(b, 1.0),
                 new(zero, 0.0),
             ]);
+        var baked = pool.GetBaked();
 
-        var rolled = pool.Roll(new XorShiftStarGenerator(42), 5, unique: true);
-
+        var rolled = baked.Roll(new XorShiftStarGenerator(42), 5, unique: true);
         Assert.Equal(2, rolled.Count);
         Assert.Equal(new HashSet<RegKey> { a, b }, rolled.Select(c => c.ID).ToHashSet());
 
-        var repeated = pool.Roll(new XorShiftStarGenerator(42), 10, unique: false);
+        var repeated = baked.Roll(new XorShiftStarGenerator(42), 10, unique: false);
         Assert.Equal(10, repeated.Count);
         Assert.All(repeated, c => Assert.NotEqual(zero, c.ID));
+    }
+
+    [Fact]
+    public void BakedCardPool_RollUnique_Uses_Sparse_Bit_Deterministically_And_Respects_Weights()
+    {
+        var items = new List<(ICardType Card, double Weight)>(50);
+        for (var i = 0; i < 50; i++)
+        {
+            // 前 5 张高权重，验证不放回加权抽样结果显著偏向高权重项。
+            var weight = i < 5 ? 100.0 : 1.0;
+            items.Add((new RecordCardType(Key($"bit_{i:D2}"), 1, []), weight));
+        }
+
+        var baked = BakedCardPool.Create(items);
+
+        var run1 = baked.Roll(new XorShiftStarGenerator(2026), 20, unique: true).Select(c => c.ID).ToList();
+        var run2 = baked.Roll(new XorShiftStarGenerator(2026), 20, unique: true).Select(c => c.ID).ToList();
+
+        Assert.Equal(20, run1.Count);
+        Assert.Equal(20, run1.Distinct().Count());
+        Assert.Equal(run1, run2);
+
+        // 连续多次调用同一 BakedCardPool 不应泄漏复用的 scratch 状态。
+        var highWeightKeys = items.Take(5).Select(x => x.Card.ID).ToHashSet();
+        var highHits = 0;
+        var rng = new XorShiftStarGenerator(7);
+        for (var trial = 0; trial < 200; trial++)
+        {
+            var draw = baked.Roll(rng, 5, unique: true);
+            Assert.Equal(5, draw.Count);
+            Assert.Equal(5, draw.Select(c => c.ID).Distinct().Count());
+            highHits += draw.Count(c => highWeightKeys.Contains(c.ID));
+        }
+
+        Assert.True(highHits > 800, $"Expected strong bias toward high-weight items, got {highHits}/1000.");
+
+        var exactAll = baked.Roll(new XorShiftStarGenerator(99), 50, unique: true);
+        Assert.Equal(50, exactAll.Count);
+        Assert.Equal(50, exactAll.Select(c => c.ID).Distinct().Count());
     }
 
     [Fact]
@@ -96,24 +165,27 @@ public class CardPoolTests
         using var _freezeCards = RegistryTestAccessor.FreezeTemporarily(CardType.Registry);
 
         var pool = new FilterCardPool(Key("filter_pool")) { IncludeTags = [attack], ExcludeTags = [banned] };
+        var baked = pool.GetBaked();
 
-        var run1 = pool.Roll(new XorShiftStarGenerator(12345), 3, unique: true).Select(c => c.ID).ToList();
-        var run2 = pool.Roll(new XorShiftStarGenerator(12345), 3, unique: true).Select(c => c.ID).ToList();
+        var run1 = baked.Roll(new XorShiftStarGenerator(12345), 3, unique: true).Select(c => c.ID).ToList();
+        var run2 = baked.Roll(new XorShiftStarGenerator(12345), 3, unique: true).Select(c => c.ID).ToList();
 
         Assert.Equal(run1, run2);
         Assert.Equal(new HashSet<RegKey> { c1, c2 }, run1.ToHashSet());
     }
 
     [Fact]
-    public void MergedCardPool_Rolls_Across_SubPools_And_Guards_Cycles()
+    public void MergedCardPool_Scales_SubPools_Aggregates_Overlaps_And_Throws_On_Cycles()
     {
         using var _cards = RegistryTestAccessor.IsolateEntries(CardType.Registry);
         using var _pools = RegistryTestAccessor.IsolateEntries(CardPool.Registry);
 
         var a = Key("m_a");
         var b = Key("m_b");
+        var c = Key("m_c");
         RegistryTestAccessor.SetEntry(CardType.Registry, a, new RecordCardType(a, 1, []));
         RegistryTestAccessor.SetEntry(CardType.Registry, b, new RecordCardType(b, 1, []));
+        RegistryTestAccessor.SetEntry(CardType.Registry, c, new RecordCardType(c, 1, []));
 
         var subAKey = Key("sub_a");
         var subBKey = Key("sub_b");
@@ -121,12 +193,15 @@ public class CardPoolTests
         var cycleAKey = Key("cycle_a");
         var cycleBKey = Key("cycle_b");
 
-        var merged = new MergedCardPool(mergedKey, [new(subAKey, 3.0), new(subBKey, 1.0)]);
+        // subA 总权重 10（a:5, b:5），在 merged 中权重 2 -> a:1, b:1
+        // subB 总权重 1（b:1, c:3 -> 4），在 merged 中权重 4 -> b:1, c:3
+        // 合并后总权重应为 6（a:1, b:2, c:3）。
+        var merged = new MergedCardPool(mergedKey, [new(subAKey, 2.0), new(subBKey, 4.0)]);
         var cycleA = new MergedCardPool(cycleAKey, [new(cycleBKey, 1.0)]);
         var cycleB = new MergedCardPool(cycleBKey, [new(cycleAKey, 1.0)]);
 
-        RegistryTestAccessor.SetEntry(CardPool.Registry, subAKey, new ExplicitCardPool(subAKey, [new(a)]));
-        RegistryTestAccessor.SetEntry(CardPool.Registry, subBKey, new ExplicitCardPool(subBKey, [new(b)]));
+        RegistryTestAccessor.SetEntry(CardPool.Registry, subAKey, new ExplicitCardPool(subAKey, [new(a, 5.0), new(b, 5.0)]));
+        RegistryTestAccessor.SetEntry(CardPool.Registry, subBKey, new ExplicitCardPool(subBKey, [new(b, 1.0), new(c, 3.0)]));
         RegistryTestAccessor.SetEntry(CardPool.Registry, mergedKey, merged);
         RegistryTestAccessor.SetEntry(CardPool.Registry, cycleAKey, cycleA);
         RegistryTestAccessor.SetEntry(CardPool.Registry, cycleBKey, cycleB);
@@ -134,11 +209,16 @@ public class CardPoolTests
         using var _freezeCards = RegistryTestAccessor.FreezeTemporarily(CardType.Registry);
         using var _freezePools = RegistryTestAccessor.FreezeTemporarily(CardPool.Registry);
 
-        var rolled = merged.Roll(new XorShiftStarGenerator(99), 5, unique: true);
-        Assert.Equal(2, rolled.Count);
-        Assert.Equal(new HashSet<RegKey> { a, b }, rolled.Select(c => c.ID).ToHashSet());
+        var baked = merged.GetBaked();
+        Assert.Equal(6.0, baked.TotalWeight, 10);
+        Assert.Equal(3, baked.Entries.Length);
+        Assert.Equal(1.0, baked.Entries.Single(e => e.Card.ID == a).Weight, 10);
+        Assert.Equal(2.0, baked.Entries.Single(e => e.Card.ID == b).Weight, 10);
+        Assert.Equal(3.0, baked.Entries.Single(e => e.Card.ID == c).Weight, 10);
 
-        Assert.Empty(cycleA.Roll(new XorShiftStarGenerator(99), 3, unique: true));
+        Assert.Throws<InvalidOperationException>(() => cycleA.GetBaked());
+        // 抛异常后守卫必须复位，再次调用应同样抛异常而非死锁或误判。
+        Assert.Throws<InvalidOperationException>(() => cycleA.GetBaked());
     }
 
     [Fact]
@@ -187,14 +267,16 @@ public class CardPoolTests
         Assert.Equal(1.0, starter.Cards[1].Weight);
 
         var attacks = Assert.IsType<FilterCardPool>(CardPool.Registry[RegKey.From("pool-pack-e2e", "attacks")]);
-        Assert.Equal([RegKey.From("pool-pack-e2e", "attack")], attacks.IncludeTags);
-        Assert.Equal([RegKey.From("pool-pack-e2e", "cursed"), RegKey.From("pool-pack-e2e", "special")], attacks.ExcludeTags);
+        Assert.Equal(new HashSet<RegKey> { RegKey.From("pool-pack-e2e", "attack") }, attacks.IncludeTags);
+        Assert.Equal(
+            new HashSet<RegKey> { RegKey.From("pool-pack-e2e", "cursed"), RegKey.From("pool-pack-e2e", "special") },
+            attacks.ExcludeTags);
 
         var mixed = Assert.IsType<MergedCardPool>(CardPool.Registry[RegKey.From("pool-pack-e2e", "mixed")]);
         Assert.Equal(2, mixed.Pools.Count);
         Assert.Equal(1.0, mixed.Pools[1].Weight);
 
         Assert.Same(PlaceHolderCardPool.Instance, CardPool.Fallback);
-        Assert.Empty(PlaceHolderCardPool.Instance.Roll(new XorShiftStarGenerator(1), 3));
+        Assert.Same(BakedCardPool.Empty, PlaceHolderCardPool.Instance.GetBaked());
     }
 }

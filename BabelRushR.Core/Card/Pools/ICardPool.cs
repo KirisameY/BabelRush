@@ -1,7 +1,5 @@
-using BabelRushR.Core.Card.Types;
 using BabelRushR.Core.Common;
 
-using KirisameY.Randomizer;
 using KirisameY.Registration.Data;
 
 using Tomlyn.Serialization;
@@ -16,5 +14,5 @@ public interface ICardPool
 {
     [Immutable] RegKey ID { get; }
 
-    IReadOnlyList<ICardType> Roll(IRandomizer randomizer, int count, bool unique = true);
+    BakedCardPool GetBaked();
 }
