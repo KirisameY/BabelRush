@@ -14,6 +14,8 @@ public static class ConstantEntityActionTypes
     // Types
     // ReSharper disable UnusedMember.Global
 
+    public static readonly IEntityActionType Idle = New("idle", static (_, _) => { });
+
     public static readonly IEntityActionType Attack = New("attack", (action, context, value) =>
     {
         var play = context.GamePlay;
@@ -35,12 +37,12 @@ public static class ConstantEntityActionTypes
 
     private static List<IEntityActionType> EntityActionTypes => field ??= [];
 
-    // private static IEntityActionType New(string id, Action<DelegateEntityAction, EntityActionContext> action)
-    // {
-    //     var type = new DelegateEntityActionType(RegKey.From("core", id), action);
-    //     EntityActionTypes.Add(type);
-    //     return type;
-    // }
+    private static IEntityActionType New(string id, Action<DelegateEntityAction, EntityActionContext> action)
+    {
+        var type = new DelegateEntityActionType(RegKey.From("core", id), action);
+        EntityActionTypes.Add(type);
+        return type;
+    }
 
     private static IEntityActionType New(string id, Action<ValuedDelegateEntityAction, EntityActionContext, int> action)
     {

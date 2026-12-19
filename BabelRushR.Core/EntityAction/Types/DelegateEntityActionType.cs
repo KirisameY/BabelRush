@@ -8,7 +8,7 @@ public class DelegateEntityActionType(RegKey id, Action<DelegateEntityAction, En
 
     public IEntityAction CreateAction(int value)
     {
-        return new DelegateEntityAction(action);
+        return new DelegateEntityAction(id, action);
     }
 }
 
@@ -18,6 +18,6 @@ public class ValuedDelegateEntityActionType(RegKey id, Action<ValuedDelegateEnti
 
     public IEntityAction CreateAction(int value)
     {
-        return new ValuedDelegateEntityAction(action, value);
+        return new ValuedDelegateEntityAction(id, action, value);
     }
 }
