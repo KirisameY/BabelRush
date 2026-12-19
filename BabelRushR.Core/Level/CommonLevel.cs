@@ -1,6 +1,7 @@
 using BabelRushR.Core.Common;
 using BabelRushR.Core.Entity;
 using BabelRushR.Core.GamePlay;
+using BabelRushR.Core.Scenery;
 using BabelRushR.Core.Scenery.Objects;
 
 using KirisameY.NotifiableCollections.Collections;
@@ -147,7 +148,7 @@ public sealed class CommonLevel(LevelMap map) : ObservableObject, ILevel
         RoomTracker.RefreshUntrackedPositions();
     }
 
-    private void HandleEntityRoomEvent(EntityRoomEvent e)
+    private void HandleEntityRoomEvent(EntityRoomEvent e, RoomLeaveReason reason)
     {
         if (e.Entity != GamePlay.PlayerState.PCEntity) return;
         if (!_placedNodeIndices.TryGetValue(e.Room, out var index)) return;
@@ -159,7 +160,8 @@ public sealed class CommonLevel(LevelMap map) : ObservableObject, ILevel
                 AdvancePassedUpTo(index);
                 break;
             case EntityLeftRoomEvent:
-                if (e.Entity.Scene == GamePlay.Scene
+                // 离场钩子触发时实体仍在场景内，必须按离房原因区分自然越界与被移出。
+                if (reason is RoomLeaveReason.Moved
                     && _roomRanges.TryGetValue(e.Room, out var range)
                     && e.Entity.Position >= range.End)
                 {
@@ -203,4 +205,12 @@ public sealed class CommonLevel(LevelMap map) : ObservableObject, ILevel
     }
 
     void ILevel.Unattach() => Unattach();
+
+    void ILevel.OnSceneObjectAdded(ISceneObject obj) => RoomTracker.OnSceneObjectAdded(obj);
+
+    void ILevel.OnBeforeSceneObjectsRemoved(IReadOnlyList<ISceneObject> objects) => RoomTracker.OnBeforeSceneObjectsRemoved(objects);
+
+    void ILevel.OnBeforeSceneReplaced(IScene oldScene) => RoomTracker.OnBeforeSceneReplaced(oldScene);
+
+    void ILevel.OnAfterSceneReplaced(IScene newScene) => RoomTracker.OnAfterSceneReplaced(newScene);
 }

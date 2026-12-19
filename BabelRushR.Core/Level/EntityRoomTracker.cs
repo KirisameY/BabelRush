@@ -2,18 +2,23 @@ using System.ComponentModel;
 
 using BabelRushR.Core.Entity;
 using BabelRushR.Core.GamePlay;
+using BabelRushR.Core.Scenery;
 using BabelRushR.Core.Scenery.Objects;
-
-using KirisameY.EventBus;
 
 namespace BabelRushR.Core.Level;
 
-internal sealed class EntityRoomTracker(Func<double, LevelNode?> locateRoom, Action<EntityRoomEvent> beforePublish)
+internal enum RoomLeaveReason
+{
+    Moved,
+    RemovedFromScene,
+    SceneReplaced,
+}
+
+internal sealed class EntityRoomTracker(Func<double, LevelNode?> locateRoom, Action<EntityRoomEvent, RoomLeaveReason> beforePublish)
 {
     private IGamePlay? _gamePlay;
     private readonly Dictionary<IEntity, LevelNode?> _trackedEntities = [];
-    private readonly List<SubscriptionToken> _busSubscriptions = [];
-    private readonly Queue<EntityRoomEvent> _eventQueue = [];
+    private readonly Queue<(EntityRoomEvent Event, RoomLeaveReason Reason)> _eventQueue = [];
     private bool _isPublishing;
 
     public LevelNode? GetRoomOf(IEntity entity) => _trackedEntities.GetValueOrDefault(entity);
@@ -23,9 +28,6 @@ internal sealed class EntityRoomTracker(Func<double, LevelNode?> locateRoom, Act
         if (_gamePlay is not null) Detach();
 
         _gamePlay = gamePlay;
-        _busSubscriptions.Add(gamePlay.EventBus.Subscribe<SceneObjectAddedToSceneEvent>(OnSceneObjectAdded));
-        _busSubscriptions.Add(gamePlay.EventBus.Subscribe<SceneObjectRemovedFromSceneEvent>(OnSceneObjectRemoved));
-        _busSubscriptions.Add(gamePlay.EventBus.Subscribe<GamePlaySceneReplacedEvent>(OnSceneReplaced));
         gamePlay.Disposing += Detach;
 
         foreach (var entity in gamePlay.Scene.Objects.OfType<IEntity>().ToArray())
@@ -40,12 +42,6 @@ internal sealed class EntityRoomTracker(Func<double, LevelNode?> locateRoom, Act
 
         _gamePlay = null;
         gamePlay.Disposing -= Detach;
-
-        foreach (var token in _busSubscriptions)
-        {
-            token.Dispose();
-        }
-        _busSubscriptions.Clear();
 
         foreach (var entity in _trackedEntities.Keys)
         {
@@ -72,36 +68,36 @@ internal sealed class EntityRoomTracker(Func<double, LevelNode?> locateRoom, Act
         }
     }
 
-    private void TrackEntity(IEntity entity)
+    public void OnSceneObjectAdded(ISceneObject obj)
     {
-        if (_trackedEntities.ContainsKey(entity)) return;
-        _trackedEntities.Add(entity, null);
-        entity.PropertyChanged += OnEntityPropertyChanged;
-        EvaluateEntity(entity);
+        if (_gamePlay is null) return;
+        if (obj is IEntity entity) TrackEntity(entity);
     }
 
-    private void UntrackEntity(IEntity entity, bool publishLeave)
+    public void OnBeforeSceneObjectsRemoved(IReadOnlyList<ISceneObject> objects)
     {
-        if (!_trackedEntities.Remove(entity, out var oldRoom)) return;
-        entity.PropertyChanged -= OnEntityPropertyChanged;
-        if (!publishLeave || oldRoom is null) return;
+        if (_gamePlay is null) return;
 
-        _eventQueue.Enqueue(new EntityLeftRoomEvent(entity, oldRoom));
-        DrainEvents();
+        var enqueued = false;
+        foreach (var obj in objects)
+        {
+            if (obj is not IEntity entity) continue;
+            if (!_trackedEntities.Remove(entity, out var oldRoom)) continue;
+            entity.PropertyChanged -= OnEntityPropertyChanged;
+            if (oldRoom is not null)
+            {
+                _eventQueue.Enqueue((new EntityLeftRoomEvent(entity, oldRoom), RoomLeaveReason.RemovedFromScene));
+                enqueued = true;
+            }
+        }
+
+        if (enqueued) DrainEvents();
     }
 
-    private void OnSceneObjectAdded(SceneObjectAddedToSceneEvent e)
+    public void OnBeforeSceneReplaced(IScene oldScene)
     {
-        if (e.Object is IEntity entity) TrackEntity(entity);
-    }
+        if (_gamePlay is null) return;
 
-    private void OnSceneObjectRemoved(SceneObjectRemovedFromSceneEvent e)
-    {
-        if (e.Object is IEntity entity) UntrackEntity(entity, publishLeave: true);
-    }
-
-    private void OnSceneReplaced(GamePlaySceneReplacedEvent e)
-    {
         var oldEntities = _trackedEntities.ToArray();
         foreach (var (entity, _) in oldEntities)
         {
@@ -111,16 +107,28 @@ internal sealed class EntityRoomTracker(Func<double, LevelNode?> locateRoom, Act
 
         foreach (var (entity, oldRoom) in oldEntities)
         {
-            if (oldRoom is not null) _eventQueue.Enqueue(new EntityLeftRoomEvent(entity, oldRoom));
+            if (oldRoom is not null)
+                _eventQueue.Enqueue((new EntityLeftRoomEvent(entity, oldRoom), RoomLeaveReason.SceneReplaced));
         }
         DrainEvents();
+    }
 
+    public void OnAfterSceneReplaced(IScene newScene)
+    {
         if (_gamePlay is null) return;
 
-        foreach (var entity in e.NewScene.Objects.OfType<IEntity>().ToArray())
+        foreach (var entity in newScene.Objects.OfType<IEntity>().ToArray())
         {
             TrackEntity(entity);
         }
+    }
+
+    private void TrackEntity(IEntity entity)
+    {
+        if (_trackedEntities.ContainsKey(entity)) return;
+        _trackedEntities.Add(entity, null);
+        entity.PropertyChanged += OnEntityPropertyChanged;
+        EvaluateEntity(entity);
     }
 
     private void OnEntityPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -137,8 +145,10 @@ internal sealed class EntityRoomTracker(Func<double, LevelNode?> locateRoom, Act
         if (ReferenceEquals(oldRoom, newRoom)) return;
 
         _trackedEntities[entity] = newRoom;
-        if (oldRoom is not null) _eventQueue.Enqueue(new EntityLeftRoomEvent(entity, oldRoom));
-        if (newRoom is not null) _eventQueue.Enqueue(new EntityEnteredRoomEvent(entity, newRoom));
+        if (oldRoom is not null)
+            _eventQueue.Enqueue((new EntityLeftRoomEvent(entity, oldRoom), RoomLeaveReason.Moved));
+        if (newRoom is not null)
+            _eventQueue.Enqueue((new EntityEnteredRoomEvent(entity, newRoom), RoomLeaveReason.Moved));
         DrainEvents();
     }
 
@@ -158,14 +168,14 @@ internal sealed class EntityRoomTracker(Func<double, LevelNode?> locateRoom, Act
                 }
 
                 // 先让宿主关卡落定 CurrentRoom / PassedNodes，外部订阅者才能在事件回调中读到一致状态。
-                beforePublish(next);
+                beforePublish(next.Event, next.Reason);
                 if (_gamePlay is null)
                 {
                     _eventQueue.Clear();
                     break;
                 }
 
-                switch (next)
+                switch (next.Event)
                 {
                     case EntityEnteredRoomEvent entered:
                         gamePlay.EventBus.Publish(entered);

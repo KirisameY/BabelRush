@@ -136,9 +136,36 @@ public class EntityRoomTests
 
         Assert.True(inSceneOnEntered);
         Assert.Same(r1, roomOnEntered);
-        Assert.Contains(events, e => e is SceneObjectAddedToSceneEvent added && added.Object == npc);
-        Assert.Contains(events, e => e is EntityEnteredRoomEvent entered && entered.Entity == npc && entered.Room == r1);
+        var addedIndex = events.FindIndex(e => e is SceneObjectAddedToSceneEvent added && added.Object == npc);
+        var enteredIndex = events.FindIndex(e => e is EntityEnteredRoomEvent entered && entered.Entity == npc && entered.Room == r1);
+        Assert.True(addedIndex >= 0);
+        Assert.True(enteredIndex > addedIndex);
         Assert.Same(r1, level.GetRoomOf(npc));
+    }
+
+    [Fact]
+    public void Adding_Entity_Inside_Room_Does_Not_Nest_Entered_Inside_Added_Handler()
+    {
+        var pc = new TestEntity(maxHP: 10);
+        var (gamePlay, _, _) = CreateLinearGame(pc, ("r0", 10), ("r1", 10));
+        var npc = new TestEntity(maxHP: 5) { Position = 12 };
+
+        var trace = new List<string>();
+        gamePlay.EventBus.Subscribe<SceneObjectAddedToSceneEvent>(e =>
+        {
+            if (e.Object != npc) return;
+            trace.Add("added:begin");
+            trace.Add("added:end");
+        });
+        gamePlay.EventBus.Subscribe<EntityEnteredRoomEvent>(e =>
+        {
+            if (e.Entity != npc) return;
+            trace.Add("entered");
+        });
+
+        gamePlay.Scene.AddObject(npc);
+
+        Assert.Equal(["added:begin", "added:end", "entered"], trace);
     }
 
     [Fact]
@@ -215,7 +242,7 @@ public class EntityRoomTests
     }
 
     [Fact]
-    public void Removing_Or_Sweeping_Dead_Entity_Publishes_Left_After_Removal_And_Stops_Tracking()
+    public void Removing_Or_Sweeping_Dead_Entity_Publishes_Left_Before_Removal_And_Stops_Tracking()
     {
         var pc = new TestEntity(maxHP: 10);
         var (gamePlay, level, map) = CreateLinearGame(pc, ("r0", 10), ("r1", 10));
@@ -234,8 +261,11 @@ public class EntityRoomTests
             leftStates.Add((e.Entity, e.Room, gamePlay.Scene.Objects.Contains(e.Entity), level.GetRoomOf(e.Entity))));
 
         gamePlay.Scene.RemoveObject(removable);
-        Assert.Contains(events, e => e is SceneObjectRemovedFromSceneEvent removed && removed.Object == removable);
-        Assert.Equal((removable, r0, false, (LevelNode?)null), Assert.Single(leftStates));
+        var removableLeftIndex = events.FindIndex(e => e is EntityLeftRoomEvent left && left.Entity == removable);
+        var removableRemovedIndex = events.FindIndex(e => e is SceneObjectRemovedFromSceneEvent removed && removed.Object == removable);
+        Assert.True(removableLeftIndex >= 0);
+        Assert.True(removableRemovedIndex > removableLeftIndex);
+        Assert.Equal((removable, r0, true, (LevelNode?)null), Assert.Single(leftStates));
         Assert.Null(level.GetRoomOf(removable));
 
         events.Clear();
@@ -247,13 +277,28 @@ public class EntityRoomTests
         events.Clear();
         gamePlay.Update(0.016);
 
-        Assert.Contains(events, e => e is SceneObjectRemovedFromSceneEvent removed && removed.Object == mortal);
-        Assert.Equal((mortal, r1, false, (LevelNode?)null), Assert.Single(leftStates));
+        var mortalLeftIndex = events.FindIndex(e => e is EntityLeftRoomEvent left && left.Entity == mortal);
+        var mortalRemovedIndex = events.FindIndex(e => e is SceneObjectRemovedFromSceneEvent removed && removed.Object == mortal);
+        Assert.True(mortalLeftIndex >= 0);
+        Assert.True(mortalRemovedIndex > mortalLeftIndex);
+        Assert.Equal((mortal, r1, true, (LevelNode?)null), Assert.Single(leftStates));
         Assert.Null(level.GetRoomOf(mortal));
 
         events.Clear();
         mortal.Position = 2;
         Assert.Empty(events);
+    }
+
+    [Fact]
+    public void Removing_PC_From_Scene_Does_Not_Advance_PassedNodes_Even_If_Past_Room_End()
+    {
+        var pc = new TestEntity(maxHP: 10) { Position = 5 };
+        var (gamePlay, level, _) = CreateLinearGame(pc, ("r0", 10), ("r1", 10));
+        Assert.Empty(level.PassedNodes);
+
+        gamePlay.Scene.RemoveObject(pc);
+
+        Assert.Empty(level.PassedNodes);
     }
 
     [Fact]
@@ -291,8 +336,18 @@ public class EntityRoomTests
         var roomEvents = new List<EntityRoomEvent>();
         gamePlay.EventBus.Subscribe<EntityRoomEvent>(roomEvents.Add);
 
+        var trace = new List<string>();
+        gamePlay.EventBus.Subscribe<EntityLeftRoomEvent>(e => trace.Add($"left:{(e.Entity == pc ? "pc" : "old")}"));
+        gamePlay.EventBus.Subscribe<GamePlaySceneReplacedEvent>(_ =>
+        {
+            trace.Add("replaced:begin");
+            trace.Add("replaced:end");
+        });
+        gamePlay.EventBus.Subscribe<EntityEnteredRoomEvent>(e => trace.Add($"entered:{(e.Entity == newNpc ? "new" : "other")}"));
+
         gamePlay.Scene = newScene;
 
+        Assert.Equal(["left:pc", "left:old", "replaced:begin", "replaced:end", "entered:new"], trace);
         Assert.Collection(roomEvents,
             e =>
             {

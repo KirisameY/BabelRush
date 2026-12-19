@@ -86,7 +86,9 @@ public sealed class Battle : ObservableObject
         return true;
     }
 
-    public bool TryLeaveBattle(IEntity unit)
+    public bool TryLeaveBattle(IEntity unit) => TryLeaveBattleCore(unit, BattleEndReason.Victory);
+
+    private bool TryLeaveBattleCore(IEntity unit, BattleEndReason endReason)
     {
         if (!_sides.Remove(unit, out var side)) return false;
 
@@ -96,7 +98,7 @@ public sealed class Battle : ObservableObject
         if (ended) OnPropertyChanged(nameof(IsInBattle));
 
         _gamePlay.EventBus.Publish(new BattleUnitLeftEvent(unit, side));
-        if (ended) _gamePlay.EventBus.Publish(new BattleEndedEvent());
+        if (ended) _gamePlay.EventBus.Publish(new BattleEndedEvent(endReason));
         return true;
     }
 
@@ -113,16 +115,27 @@ public sealed class Battle : ObservableObject
 
     private void OnSceneObjectRemovedFromScene(SceneObjectRemovedFromSceneEvent e)
     {
-        if (e.Object is IEntity entity)
-            TryLeaveBattle(entity);
+        if (e.Object is not IEntity entity) return;
+        _gamePlay.Defer(() =>
+        {
+            if (!_gamePlay.Scene.Objects.Contains(entity))
+                TryLeaveBattleCore(entity, BattleEndReason.Victory);
+        });
     }
 
     private void OnSceneReplaced(GamePlaySceneReplacedEvent e)
     {
-        // 旧场景的成员已经不在新场景里。先快照再逐个移出：移出会改列表并发事件。
-        // 先我方后敌方：最后一个敌人离开时两边都已清空，BattleEndedEvent 的终态才一致。
-        IEntity[] units = [.. _allies, .. _enemies];
-        foreach (var unit in units) TryLeaveBattle(unit);
+        _gamePlay.Defer(() =>
+        {
+            // 先我方后敌方：最后一个敌人离开时两边都已清空，BattleEndedEvent 的终态才一致；
+            // 只驱逐当前已不在活动场景中的旧成员，避免误伤新场景已加入的单位。
+            IEntity[] units =
+            [
+                .. _allies.Where(u => u.Scene != _gamePlay.Scene),
+                .. _enemies.Where(u => u.Scene != _gamePlay.Scene),
+            ];
+            foreach (var unit in units) TryLeaveBattleCore(unit, BattleEndReason.Aborted);
+        });
     }
 
     #endregion

@@ -227,8 +227,60 @@ public class GamePlayTests
         Assert.Collection(events,
             e => Assert.IsType<SceneObjectAddedToSceneEvent>(e),
             e => Assert.IsType<PlayerAPChangedEvent>(e),
-            // 换场景会把已入阵的 PC 一起撤出战斗，先发成员离开事件，再发场景替换事件。
-            e => Assert.IsType<BattleUnitLeftEvent>(e),
             e => Assert.IsType<GamePlaySceneReplacedEvent>(e));
+
+        gamePlay.Update(0.016);
+
+        Assert.IsType<BattleUnitLeftEvent>(events[^1]);
+    }
+
+    [Fact]
+    public void Defer_Drains_Fifo_And_Chains_In_Same_Frame()
+    {
+        var gamePlay = CommonGamePlay.Create((ulong)Random.Shared.NextInt64(), new TestEntity(maxHP: 10));
+        var order = new List<int>();
+
+        gamePlay.Defer(() =>
+        {
+            order.Add(1);
+            gamePlay.Defer(() => order.Add(3));
+        });
+        gamePlay.Defer(() => order.Add(2));
+
+        Assert.Empty(order);
+
+        gamePlay.Update(0.016);
+
+        Assert.Equal([1, 2, 3], order);
+    }
+
+    [Fact]
+    public void Defer_Exceeding_Max_Steps_Throws_And_Clears_Queue()
+    {
+        var gamePlay = CommonGamePlay.Create((ulong)Random.Shared.NextInt64(), new TestEntity(maxHP: 10));
+
+        void Loop() => gamePlay.Defer(Loop);
+        gamePlay.Defer(Loop);
+
+        Assert.Throws<InvalidOperationException>(() => gamePlay.Update(0.016));
+
+        var ran = false;
+        gamePlay.Defer(() => ran = true);
+        gamePlay.Update(0.016);
+        Assert.True(ran);
+    }
+
+    [Fact]
+    public void Dispose_Clears_And_Ignores_Deferred_Actions()
+    {
+        var gamePlay = CommonGamePlay.Create((ulong)Random.Shared.NextInt64(), new TestEntity(maxHP: 10));
+        var ran = false;
+        gamePlay.Defer(() => ran = true);
+
+        gamePlay.Dispose();
+        gamePlay.Defer(() => ran = true);
+        gamePlay.Update(0.016);
+
+        Assert.False(ran);
     }
 }

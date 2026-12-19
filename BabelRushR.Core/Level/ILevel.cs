@@ -2,6 +2,8 @@ using System.ComponentModel;
 
 using BabelRushR.Core.Entity;
 using BabelRushR.Core.GamePlay;
+using BabelRushR.Core.Scenery;
+using BabelRushR.Core.Scenery.Objects;
 
 using KirisameY.NotifiableCollections.Collections;
 
@@ -32,4 +34,12 @@ public interface ILevel : INotifyPropertyChanged
     protected internal void Attach(IGamePlay gamePlay);
 
     protected internal void Unattach();
+
+    protected internal void OnSceneObjectAdded(ISceneObject obj);
+
+    protected internal void OnBeforeSceneObjectsRemoved(IReadOnlyList<ISceneObject> objects);
+
+    protected internal void OnBeforeSceneReplaced(IScene oldScene);
+
+    protected internal void OnAfterSceneReplaced(IScene newScene);
 }

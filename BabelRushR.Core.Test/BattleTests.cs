@@ -2,6 +2,7 @@ using BabelRushR.Core.Battle;
 using BabelRushR.Core.Entity;
 using BabelRushR.Core.GamePlay;
 using BabelRushR.Core.Scenery;
+using BabelRushR.Core.Scenery.Objects;
 
 namespace BabelRushR.Core.Test;
 
@@ -111,7 +112,7 @@ public class BattleTests
         Assert.Empty(battle.Enemies);
         Assert.Collection(events,
             e => Assert.IsType<BattleUnitLeftEvent>(e),
-            e => Assert.IsType<BattleEndedEvent>(e));
+            e => Assert.Equal(BattleEndReason.Victory, Assert.IsType<BattleEndedEvent>(e).Reason));
     }
 
     [Fact]
@@ -324,7 +325,40 @@ public class BattleTests
     #region Leaving The Scene
 
     [Fact]
-    public void A_Unit_Removed_From_The_Scene_Leaves_The_Battle()
+    public void A_Unit_Removed_From_The_Scene_Leaves_The_Battle_After_Frame_Deferral()
+    {
+        var gamePlay = NewGamePlay();
+        var battle = gamePlay.Battle;
+        var ally = AddEntity(gamePlay);
+        battle.TryJoinBattle(ally, BattleSide.Ally);
+        var events = RecordBattleEvents(gamePlay);
+
+        var trace = new List<string>();
+        gamePlay.EventBus.Subscribe<SceneObjectRemovedFromSceneEvent>(e =>
+        {
+            if (e.Object != ally) return;
+            trace.Add("removed:begin");
+            trace.Add("removed:end");
+        });
+        gamePlay.EventBus.Subscribe<BattleUnitLeftEvent>(e =>
+        {
+            if (e.Unit != ally) return;
+            trace.Add("battle_left");
+        });
+
+        Assert.True(gamePlay.Scene.RemoveObject(ally));
+        Assert.Empty(events);
+
+        gamePlay.Update(0.016);
+
+        Assert.Equal(["removed:begin", "removed:end", "battle_left"], trace);
+        Assert.Equal(new IEntity[] { gamePlay.PlayerState.PCEntity }, battle.Allies);
+        Assert.Equal(BattleSide.None, battle.GetSideOf(ally));
+        Assert.IsType<BattleUnitLeftEvent>(Assert.Single(events));
+    }
+
+    [Fact]
+    public void Readding_A_Removed_Unit_Before_Update_Cancels_Deferred_Battle_Leave()
     {
         var gamePlay = NewGamePlay();
         var battle = gamePlay.Battle;
@@ -333,10 +367,12 @@ public class BattleTests
         var events = RecordBattleEvents(gamePlay);
 
         Assert.True(gamePlay.Scene.RemoveObject(ally));
+        Assert.True(gamePlay.Scene.AddObject(ally));
 
-        Assert.Equal(new IEntity[] { gamePlay.PlayerState.PCEntity }, battle.Allies);
-        Assert.Equal(BattleSide.None, battle.GetSideOf(ally));
-        Assert.IsType<BattleUnitLeftEvent>(Assert.Single(events));
+        gamePlay.Update(0.016);
+
+        Assert.Equal(BattleSide.Ally, battle.GetSideOf(ally));
+        Assert.Empty(events);
     }
 
     [Fact]
@@ -369,7 +405,7 @@ public class BattleTests
         Assert.Empty(battle.Enemies);
         Assert.Collection(events,
             e => Assert.IsType<BattleUnitLeftEvent>(e),
-            e => Assert.IsType<BattleEndedEvent>(e));
+            e => Assert.Equal(BattleEndReason.Victory, Assert.IsType<BattleEndedEvent>(e).Reason));
     }
 
     [Fact]
@@ -397,7 +433,7 @@ public class BattleTests
     #region Scene Replacement
 
     [Fact]
-    public void Replacing_The_Scene_Evacuates_Every_Unit_And_Ends_The_Battle()
+    public void Replacing_The_Scene_Evacuates_Every_Unit_And_Aborts_The_Battle_After_Deferral()
     {
         var gamePlay = NewGamePlay();
         var battle = gamePlay.Battle;
@@ -408,8 +444,23 @@ public class BattleTests
         battle.TryJoinBattle(enemy, BattleSide.Enemy);
         var events = RecordBattleEvents(gamePlay);
 
-        gamePlay.Scene = new CommonScene();
+        var trace = new List<string>();
+        gamePlay.EventBus.Subscribe<GamePlaySceneReplacedEvent>(_ =>
+        {
+            trace.Add("replaced:begin");
+            trace.Add("replaced:end");
+        });
+        gamePlay.EventBus.Subscribe<BattleUnitLeftEvent>(_ => trace.Add("battle_left"));
+        gamePlay.EventBus.Subscribe<BattleEndedEvent>(e => trace.Add($"battle_ended:{e.Reason}"));
 
+        gamePlay.Scene = new CommonScene();
+        Assert.Empty(events);
+
+        gamePlay.Update(0.016);
+
+        Assert.Equal(
+            ["replaced:begin", "replaced:end", "battle_left", "battle_left", "battle_left", "battle_ended:Aborted"],
+            trace);
         Assert.False(battle.IsInBattle);
         Assert.Empty(battle.Allies);
         Assert.Empty(battle.Enemies);
@@ -421,7 +472,7 @@ public class BattleTests
             e => Assert.Same(pc, Assert.IsType<BattleUnitLeftEvent>(e).Unit),
             e => Assert.Same(ally, Assert.IsType<BattleUnitLeftEvent>(e).Unit),
             e => Assert.Equal(BattleSide.Enemy, Assert.IsType<BattleUnitLeftEvent>(e).Side),
-            e => Assert.IsType<BattleEndedEvent>(e));
+            e => Assert.Equal(BattleEndReason.Aborted, Assert.IsType<BattleEndedEvent>(e).Reason));
     }
 
     [Fact]
@@ -434,6 +485,9 @@ public class BattleTests
         var events = RecordBattleEvents(gamePlay);
 
         gamePlay.Scene = new CommonScene();
+        Assert.Empty(events);
+
+        gamePlay.Update(0.016);
 
         Assert.Empty(battle.Allies);
         Assert.False(battle.IsInBattle);

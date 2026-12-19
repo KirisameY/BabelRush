@@ -5,6 +5,7 @@ using BabelRushR.Core.Common;
 using BabelRushR.Core.Entity;
 using BabelRushR.Core.Level;
 using BabelRushR.Core.Scenery;
+using BabelRushR.Core.Scenery.Objects;
 
 using KirisameY.EventBus;
 using KirisameY.EventBus.Bus;
@@ -37,6 +38,10 @@ public class CommonGamePlay : ObservableObject, IGamePlay
         return gamePlay;
     }
 
+    private const int MaxDeferredStepsPerFrame = 1024;
+    private readonly Queue<Action> _deferredActions = [];
+    private ILevel? _level;
+
     public IEventBus<GamePlayEvent> EventBus => field ??= new SimpleEventBus<GamePlayEvent>();
 
     public required GameRandoms Randoms { get; init; }
@@ -46,12 +51,19 @@ public class CommonGamePlay : ObservableObject, IGamePlay
         get;
         set
         {
+            if (ReferenceEquals(field, value)) return;
             var old = field;
-            if (!SetProperty(ref field, value)) return;
+            if (old is not null) _level?.OnBeforeSceneReplaced(old);
+            field = value;
             // ReSharper disable once ConditionalAccessQualifierIsNonNullableAccordingToAPIContract
             old?.Unattach();
             value.Attach(this);
-            if (old is not null) EventBus.Publish(new GamePlaySceneReplacedEvent(old, value));
+            OnPropertyChanged();
+            if (old is not null)
+            {
+                EventBus.Publish(new GamePlaySceneReplacedEvent(old, value));
+                _level?.OnAfterSceneReplaced(value);
+            }
         }
     }
 
@@ -67,11 +79,11 @@ public class CommonGamePlay : ObservableObject, IGamePlay
 
     public ILevel Level
     {
-        get => field ?? (Level = new CommonLevel());
+        get => _level ?? (Level = new CommonLevel());
         private set
         {
-            var old = field;
-            if (!SetProperty(ref field, value)) return;
+            var old = _level;
+            if (!SetProperty(ref _level, value)) return;
 
             old?.Unattach();
             value.Attach(this);
@@ -79,6 +91,18 @@ public class CommonGamePlay : ObservableObject, IGamePlay
     }
 
     public void SetLevel(ILevelDefinition levelDefinition) => Level = levelDefinition.GenerateLevel(this);
+
+    public void Defer(Action action)
+    {
+        if (_disposed) return;
+        _deferredActions.Enqueue(action);
+    }
+
+    internal void OnSceneObjectAdded(ISceneObject obj) => _level?.OnSceneObjectAdded(obj);
+    void IGamePlay.OnSceneObjectAdded(ISceneObject obj) => OnSceneObjectAdded(obj);
+
+    internal void OnBeforeSceneObjectsRemoved(IReadOnlyList<ISceneObject> objects) => _level?.OnBeforeSceneObjectsRemoved(objects);
+    void IGamePlay.OnBeforeSceneObjectsRemoved(IReadOnlyList<ISceneObject> objects) => OnBeforeSceneObjectsRemoved(objects);
 
 
     public double Time
@@ -95,13 +119,31 @@ public class CommonGamePlay : ObservableObject, IGamePlay
 
     public void Update(double delta)
     {
-        if (!double.IsFinite(delta) || delta <= 0) return;
+        if (_disposed || !double.IsFinite(delta) || delta <= 0) return;
 
         DeltaTime =  delta;
         Time      += delta;
 
         PlayerState.Update(delta);
         Scene.Update(delta);
+        DrainDeferredActions();
+    }
+
+    private void DrainDeferredActions()
+    {
+        var steps = 0;
+        while (!_disposed && _deferredActions.TryDequeue(out var action))
+        {
+            if (++steps > MaxDeferredStepsPerFrame)
+            {
+                _deferredActions.Clear();
+                throw new InvalidOperationException(
+                    $"Deferred action queue exceeded {MaxDeferredStepsPerFrame} steps in a single frame.");
+            }
+            action();
+        }
+
+        if (_disposed) _deferredActions.Clear();
     }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -113,6 +155,7 @@ public class CommonGamePlay : ObservableObject, IGamePlay
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, true)) return;
+        _deferredActions.Clear();
         Disposing?.Invoke();
     }
 

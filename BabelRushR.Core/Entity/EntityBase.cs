@@ -19,12 +19,14 @@ namespace BabelRushR.Core.Entity;
 public abstract class EntityBase(int maxHP) : SceneObjectBase, IEntity
 {
     private EntityPendingAction? _pendingAction;
+    private int _aliveCheckDeferralDepth;
+    private bool _aliveCheckDeferred;
 
     public abstract RegKey DisplayKey { get; }
 
     public IEntityHealth Health => field ??=
         new CommonEntityHealth(maxHP)
-           .WithUpdatedHandler((_, _) => DetermineAlive());
+           .WithUpdatedHandler((_, _) => RequestDetermineAlive());
 
     public bool IsAlive
     {
@@ -77,6 +79,29 @@ public abstract class EntityBase(int maxHP) : SceneObjectBase, IEntity
 
     public override bool ShouldBeRemoved => !IsAlive;
     protected virtual void DetermineAlive() => IsAlive = Health.HP > 0;
+
+    private void RequestDetermineAlive()
+    {
+        if (_aliveCheckDeferralDepth > 0)
+        {
+            _aliveCheckDeferred = true;
+            return;
+        }
+        DetermineAlive();
+    }
+
+    internal void BeginAliveCheckDeferral() => _aliveCheckDeferralDepth++;
+
+    internal void EndAliveCheckDeferral()
+    {
+        if (_aliveCheckDeferralDepth <= 0) return;
+        _aliveCheckDeferralDepth--;
+        if (_aliveCheckDeferralDepth == 0 && _aliveCheckDeferred)
+        {
+            _aliveCheckDeferred = false;
+            DetermineAlive();
+        }
+    }
 
     protected override void Unattached(IScene from)
     {

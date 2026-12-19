@@ -23,13 +23,22 @@ public sealed class DamageManager(IGamePlay gamePlay)
         var health = target.Health;
         var snapshot = health.Snapshot();
 
-        var temp = value;
-        health.Block  -= CalcPart(ref temp, health.Block);
-        health.Shield -= CalcPart(ref temp, health.Shield);
-        health.HP     -= CalcPart(ref temp, health.HP);
-        gamePlay.EventBus.Publish(
-            new EntityDamageAfterEvent(damage, target, value, new(snapshot, health.Snapshot()))
-        );
+        var entityBase = target as EntityBase;
+        entityBase?.BeginAliveCheckDeferral();
+        try
+        {
+            var temp = value;
+            health.Block  -= CalcPart(ref temp, health.Block);
+            health.Shield -= CalcPart(ref temp, health.Shield);
+            health.HP     -= CalcPart(ref temp, health.HP);
+            gamePlay.EventBus.Publish(
+                new EntityDamageAfterEvent(damage, target, value, new(snapshot, health.Snapshot()))
+            );
+        }
+        finally
+        {
+            entityBase?.EndAliveCheckDeferral();
+        }
 
         return;
 

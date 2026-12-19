@@ -3,6 +3,7 @@ using System.ComponentModel;
 using BabelRushR.Core.Common;
 using BabelRushR.Core.Level;
 using BabelRushR.Core.Scenery;
+using BabelRushR.Core.Scenery.Objects;
 
 using KirisameY.EventBus;
 
@@ -21,6 +22,11 @@ public interface IGamePlay : INotifyPropertyChanged, IUpdatable, IDisposable
     [Immutable] IPlayerState PlayerState { get; }
 
     void SetLevel(ILevelDefinition level);
+
+    void Defer(Action action);
+
+    protected internal void OnSceneObjectAdded(ISceneObject obj);
+    protected internal void OnBeforeSceneObjectsRemoved(IReadOnlyList<ISceneObject> objects);
 
     /// <summary>开局以来经过的累计时间（秒）。</summary>
     double Time { get; }

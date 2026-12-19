@@ -12,6 +12,7 @@ public class CommonScene : ObservableObject, IScene
     // 复用缓冲，避免每帧产生垃圾。
     private readonly List<ISceneObject> _updateBuffer = [];
     private readonly List<ISceneObject> _removeBuffer = [];
+    private readonly List<ISceneObject> _removedBuffer = [];
 
     public IGamePlay? GamePlay { get; private set; }
 
@@ -24,12 +25,17 @@ public class CommonScene : ObservableObject, IScene
         _objects.Add(obj);
         obj.AttachTo(this);
 
-        GamePlay?.EventBus.Publish(new SceneObjectAddedToSceneEvent(obj));
+        var gamePlay = GamePlay;
+        gamePlay?.EventBus.Publish(new SceneObjectAddedToSceneEvent(obj));
+        if (gamePlay is not null && obj.Scene == this)
+            gamePlay.OnSceneObjectAdded(obj);
         return true;
     }
 
     public bool RemoveObject(ISceneObject obj)
     {
+        if (!_objects.Contains(obj)) return false;
+        GamePlay?.OnBeforeSceneObjectsRemoved([obj]);
         if (!_objects.Remove(obj)) return false;
         obj.UnattachFrom(this);
 
@@ -49,21 +55,26 @@ public class CommonScene : ObservableObject, IScene
         _removeBuffer.Clear();
         foreach (var obj in _updateBuffer)
         {
-            if (!obj.ShouldBeRemoved) continue;
+            if (!obj.ShouldBeRemoved || !_objects.Contains(obj)) continue;
             _removeBuffer.Add(obj);
         }
         if (_removeBuffer.Count == 0) return;
 
-        // 3. 状态全部变更完毕后再分发。Publish 是同步的，
-        //    若边改边发，处理函数里的增删会破坏正在进行的遍历。
+        // 3. 先通知骨架离房（此时物件仍在场景中），再统一移除并发布离场事件，
+        //    避免同步事件处理器在遍历中途看到不一致的中间状态。
+        var gamePlay = GamePlay;
+        gamePlay?.OnBeforeSceneObjectsRemoved(_removeBuffer);
+
+        _removedBuffer.Clear();
         foreach (var obj in _removeBuffer)
         {
-            _objects.Remove(obj);
+            if (!_objects.Remove(obj)) continue;
             obj.UnattachFrom(this);
+            _removedBuffer.Add(obj);
         }
 
-        foreach (var obj in _removeBuffer)
-            GamePlay?.EventBus.Publish(new SceneObjectRemovedFromSceneEvent(obj));
+        foreach (var obj in _removedBuffer)
+            gamePlay?.EventBus.Publish(new SceneObjectRemovedFromSceneEvent(obj));
     }
 
     internal void Attach(IGamePlay gamePlay) => GamePlay = gamePlay;

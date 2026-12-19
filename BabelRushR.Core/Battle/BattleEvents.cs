@@ -13,10 +13,16 @@ public abstract record BattleEvent : GamePlayEvent;
 /// </summary>
 public sealed record BattleStartedEvent : BattleEvent;
 
+public enum BattleEndReason
+{
+    Victory,
+    Aborted,
+}
+
 /// <summary>
 /// 战斗已结束，意味着最后一个敌人已经离开战斗。
 /// </summary>
-public sealed record BattleEndedEvent : BattleEvent;
+public sealed record BattleEndedEvent(BattleEndReason Reason) : BattleEvent;
 
 /// <summary>
 /// 单位已加入 <paramref name="Side"/> 阵营。
