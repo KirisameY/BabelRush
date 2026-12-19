@@ -89,7 +89,12 @@ public class CommonEntityHealth(int maxHP) : ObservableObject, IEntityHealth
 - 需要按运行时类型多态构建 VM 或 View 时，在静态容器类上标注 `[DispatchContainer]` 并通过 `DispatchManager.Create<TSource, TResult>` 声明 `TypeDispatch`。
 - 所有注册必须在 `DispatchManager.Initialize()` 之前完成，初始化后会统一冻结；首次查询前未初始化会直接抛异常。
 
-### 4. Godot 节点层
+### 4. TOML 多态标注
+
+- 在主项目（`BabelRushR.Core`）内为多态基类型/接口注册已知派生类型时，**优先在基类型/接口上标注 `[TomlDerivedType]`**。
+- `[TomlBaseType<TBase>]` 留给外部内容包或其他无法修改基类型声明的程序集使用；两者由 `SerializingOptions.CollectOptions()` 合并生效。
+
+### 5. Godot 节点层
 
 - 依赖 `.tscn` 实例化的节点脚本构造函数一律 `private`，对外只暴露 `static New()`。
 - `ViewModel` setter 固定走 `if (IsInsideTree()) Rebind(); else Unbind();`。

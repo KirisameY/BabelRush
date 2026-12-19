@@ -43,9 +43,9 @@
 | `Battle` | 战斗状态、双方阵营与遇敌触发 | `Battle`、`BattleAttachment`、`BattleSide`、`BattleEvent` 分支、`EnemyEncounterTriggerObject`、`EnemyGroupExpression` |
 | `Scenery` / `Scenery.Objects` | 场景与多态场景物件 | `IScene` / `CommonScene`、`ISceneObject` / `SceneObjectBase`、`PlayerTriggerObject`、`ISceneObjectExpression`、`SceneObjectPlacement` |
 | `Level` | 不可变关卡图、房间与关卡定义 | `ILevel` / `CommonLevel`、`LevelMap`、`LevelNode`、`LevelMapBuilder`、`IRoomDefinition`、`ILevelDefinition` |
-| `Entity` / `Health` / `Damage` / `Types` / `Behaviors` | 场上单位、血盾格挡、伤害管道、实体与行为注册表 | `IEntity`、`EntityBase`、`IEntityExpression`、`EntityTypeExpression`、`IEntityHealth` / `CommonEntityHealth`、`DamageManager`、`EntityType`、`IEntityBehavior`、`IEntityBehaviorType`、`EntityBehaviorType` |
+| `Entity` / `Actions` / `Health` / `Damage` / `Types` / `Behaviors` | 场上单位、待执行行动、血盾格挡、伤害管道、实体与行为注册表 | `IEntity`、`EntityBase`、`EntityPendingAction`、`PendingActionState`、`IEntityHealth` / `CommonEntityHealth`、`DamageManager`、`EntityType`、`IEntityBehavior`、`IEntityBehaviorType`、`EntityBehaviorType`、`ActionGraphBehaviorType` |
 | `Card` / `Operations` / `Types` | 卡牌、牌堆、打牌调度、卡牌注册表 | `ICard`、`ICardDeck` / `CommonCardDeck`、`CardDirector`、`CardType`、`ConstantCardTypes` |
-| `EntityAction` / `Types` | 动作效果与模板注册表 | `IEntityAction`、`DelegateEntityAction`、`EntityActionContext`、`EntityActionType`、`ConstantEntityActionTypes` |
+| `EntityAction` / `Types` | 动作效果与模板注册表 | `IEntityAction`、`DelegateEntityAction`、`EntityActionContext`、`EntitySelfActionContext`、`EntityActionEntry`、`EntityActionType`、`ConstantEntityActionTypes` |
 | `Numeric` | 可修饰数值顺序与常用修饰器 | `CommonNumericModifyOrder`、`CommonBaseAdditionModifier`、`CommonLimitModifier` |
 | `Contents` | 内容包发现、依赖校验、DLL 加载与加载器派发 | `ContentsLoaderManager`、`IContentsLoader`、`PackMetaData`、`PackAssemblyLoadContext` |
 | `Data` | 数据注册表引导与 TOML 数据注册器 | `DataRegistrationManager`、`RegistryCreateUtils`、`TomlDataRegistrant` |
@@ -102,6 +102,12 @@ KirisameY.EventBus.BaseEvent
        │     ├── SceneObjectRemovedFromSceneEvent
        │     └── EntityEvent(IEntity Entity)
        │           ├── EntityDiedEvent
+       │           ├── EntityPendingActionEvent(IEntity Entity, EntityPendingAction PendingAction)
+       │           │     ├── EntityPendingActionAdvancingEvent (ICancelableEvent, 含可修饰 Delta)
+       │           │     ├── EntityActionExecutingEvent        (ICancelableEvent)
+       │           │     ├── EntityActionPreparedEvent
+       │           │     ├── EntityActionExecutedEvent
+       │           │     └── EntityActionCancelledEvent
        │           ├── EntityRoomEvent(IEntity Entity, LevelNode Room)
        │           │     ├── EntityEnteredRoomEvent
        │           │     └── EntityLeftRoomEvent
@@ -136,9 +142,14 @@ KirisameY.EventBus.BaseEvent
 - `IEntityExpression` 继承 `ISceneObjectExpression` 并返回 `IEnumerable<EntityPlacement>`（派生自 `SceneObjectPlacement`）；`EntityTypeExpression` 仅保存 `RegKey`，在创建实体时再延迟查找 `EntityType.Registry`。
 - `PlayerTriggerObject(double range)`（[PlayerTriggerObject.cs](../BabelRushR.Core/Scenery/Objects/PlayerTriggerObject.cs)）校验非负有限范围，挂入场景后在 `Update` 中检测与同场景 `PCEntity` 的距离并触发 `Triggered(pc)`；内部通过 `_unattached` 与嵌套 `[GamePlayAttachedLogic]` 补齐先入场景后挂宿主或切场景后的 PC 引用，从场景移除时同步清理。
 
-### 5. Entity、Health 与 Damage
+### 5. Entity、PendingAction、Health 与 Damage
 
-- `IEntity` 继承 `ISceneObject` 与 `IUpdatable`，默认 `ShouldBeRemoved => !IsAlive`。
+- `IEntity` 继承 `ISceneObject` 与 `IUpdatable`，默认 `ShouldBeRemoved => !IsAlive`，并暴露可空读写属性 `PendingAction`（`EntityPendingAction?`）。
+- **实体待执行行动（`EntityPendingAction`）**（[EntityPendingAction.cs](../BabelRushR.Core/Entity/Actions/EntityPendingAction.cs)、[EntityPendingActionEvents.cs](../BabelRushR.Core/Entity/Actions/EntityPendingActionEvents.cs)）：
+  - 每个实例固定持有单个 `IEntityAction` 与非负有限 `Duration`、`Remaining`（钳制在 `[0, Duration]`）和状态 `PendingActionState`（`Pending` / `Executing` / `Executed` / `Cancelled`），不依赖任何决策图/节点信息；提供静态 `Create(...)` 与 `EntityActionEntry.CreatePendingAction(duration)` 便捷构造。
+  - `EntityBase.PendingAction` 的 setter 拒绝挂载已绑定或已结束的实例，对已死实体赋值会被忽略；替换时先摘除旧实例、标记 `Cancelled`、绑定新实例并通知 `PropertyChanged`，再按 `Cancelled → Prepared` 顺序发布事件。死亡时先清空 `PendingAction` 再发 `EntityDiedEvent`；离场时在 `Unattached` 中经 `from.GamePlay` 清空并发布取消事件。
+  - **`EntityBase.Update(delta)` 固定顺序**：先推进/结算 `PendingAction`，存活后再调用 `DoUpdate(delta)`（确保动作反伤自死时短路后续行为，且新设行动满条出现、下一帧起扣）。
+  - **两个内容侧扩展钩子**：推进前发布 `EntityPendingActionAdvancingEvent`（可取消以冻结，或修饰 `Delta` 实现加减速）；倒数归零先摘除槽位防重入并标记 `Executing`，再发布 `EntityActionExecutingEvent`（可取消以打断并转为 `Cancelled`），通过后以 `EntitySelfActionContext` 执行 `Action.Act(ctx)`，最终标记 `Executed` 并发布 `EntityActionExecutedEvent`。
 - **血量与护甲拆分为 `IEntityHealth`（`CommonEntityHealth`）**：
   - `MaxHP`（最小 1）、`MaxShield`（通过 `MutableLimitModifier` 动态限制为 `[0, MaxHP * 2]`）、`HP`、`Shield`、`Block`；
   - `MaxHP` 变更时先重新赋值 `HP` 借 setter 钳制、再同步 `MaxShieldLimit.MaxValue`、并发出通知；
@@ -148,6 +159,10 @@ KirisameY.EventBus.BaseEvent
 - **实体模板与行为**：
   - 实体模板：`IEntityType` / `RecordEntityType` / `DelayedRecordEntityType` / `EntityType.Registry`（注册路径 `/entities`，根键 `"entity"`，fallback 为 `PlaceHolderEntityType`）；`IEntityType` 默认多态派生类型为 `DelayedRecordEntityType`，其 `Behaviors` 标注 `[TomlSingleOrArray]`（支持单字符串或数组，省略时为空列表），在 `CreateEntity()` 时通过 `EntityBehaviorType.Registry` 解析为 `RecordEntityType`。
   - 实体行为：`IEntityBehavior`（`Update(IEntity entity, double delta)`）与模板 `IEntityBehaviorType`（`[TomlPolymorphic]` + `CreateBehavior()`），注册表 `EntityBehaviorType.Registry`（注册路径 `/behaviors`，根键 `"behavior"`，含 `ConstantEntityBehaviorTypes` 代码注册与 `PlaceHolderEntityBehaviorType` 回退）。附带占位实现 `PlaceHolderEntityBehavior` 与委托实现 `DelegateEntityBehavior` / `DelegateEntityBehaviorType`。
+  - **决策图行为（`ActionGraphBehaviorType`）**（[ActionGraphBehavior.cs](../BabelRushR.Core/Entity/Behaviors/ActionGraph/ActionGraphBehavior.cs)、[BakedActionGraph.cs](../BabelRushR.Core/Entity/Behaviors/ActionGraph/BakedActionGraph.cs)）：作为 `IEntityBehaviorType` 的 `"action_graph"` 派生类型注册，负责纯自动决策（默认 `OnlyInBattle = true` 仅在战时挂载行动，脱战清理并按 `ResetOnLeaveBattle` 决定是否重置）。首次 `CreateBehavior()` 时经 `EntityActionType.Registry` 延迟解析并校验烘焙为 `BakedActionGraph`（缓存校验 `ReferenceEquals(_baked.Source, this)` 以防 `record with` 浅拷贝复用旧图）：
+    - 每个节点携带单个 `EntityActionEntry`、时长、`IActionTransition`（`fixed` / `sequence` / `weighted_random` / `conditional` / `stop`）及可选局部跳转规则；`ActionTransitionTomlTypeInfo` 支持 `next = "node_id"` 字符串简写为 `FixedActionTransition`，表格写法委托回默认多态解析。随机权重抽取统一使用 `GameRandoms` 的 `"core:entity.action_graph"` scope。
+    - 特殊跳转不使用数字优先级，严格按三段顺序（段内按定义先后，先命中者胜出）求值：**一般局部规则（`after_global = false`）→ 全局规则（仅当当前节点 `interruptible = true`）→ 后置局部规则（`after_global = true`）**；支持 `once` / `edge` / `cooldown` 三种触发模式（经 `InterruptTriggerModeConverter` 支持小写字符串），并在每帧同步评估未命中段以准确追踪 `edge` 上升沿。
+    - 内置条件 `IActionCondition`（`hp_below` / `hp_above` / `has_shield` / `shield_below` / `block_below` / `allies_count` / `enemies_count` / `battle_time` / `action_count` / `distance_to_target` / `all` / `any` / `not`）均在基接口上标注 `[TomlDerivedType]`。
   - `RecordTypedEntity` 在构造时为每个实体独立实例化 `_behaviors`，并在 `DoUpdate` 中按顺序分发 `behavior.Update(this, delta)`（前序行为致死时通过 `!IsAlive` 立即短路后续行为）。
 
 ### 6. Battle：双方阵营与战斗状态
@@ -168,7 +183,7 @@ KirisameY.EventBus.BaseEvent
   - 每次增删移动后通过 `CheckHandAndDrawPile()` 检查 `HandPile.Count < DrawThreshold.Value` 时自动从 `DrawPile` 补牌；若 `HandPile` 与 `DrawPile` 均为空则调用 `ShuffleDiscardPileToDrawPile()`（使用 `GameRandoms` 的 `"core:card.shuffle"` scope）洗牌再补。
 - **打牌调度（`gamePlay.CardDirector`）**：
   `TryPlayCard(card)` 依次执行：`CardPlayRequestEvent`（可取消）→ `CardCostCalculatingEvent` → 检查并扣除 `PlayerState.AP` → `PlayCard(card)`（发布 `CardPlayingEvent` → 创建 `CardEntityActionContext` 逐个执行 `action.Act(ctx)` → 发布 `CardPlayedEvent` → 将牌移入 `CardPile.Discard`）。
-- **动作执行**：`ConstantEntityActionTypes.Attack` 已实现：通过 `Battle.GetSideOf(actor).Opponent` 查找对手阵营中距离最近的实体，经 `gamePlay.DamageManager.TryApplyTo` 造成伤害。
+- **动作执行与标识**：`IEntityAction` 暴露不可变 `TypeID`（与 `EntityActionViewModel.TypeID` 同步）；`EntityActionEntry(RegKey Type, int Value = 0)` 由卡牌（`DelayedRecordCardType`）与决策图节点共用；`EntityActionContext` 区分 `CardEntityActionContext` 与 `EntitySelfActionContext`。`ConstantEntityActionTypes.Idle`（`core:idle`）提供无效果占位动作；`ConstantEntityActionTypes.Attack` 通过 `Battle.GetSideOf(actor).Opponent` 查找对手阵营中距离最近的实体，经 `gamePlay.DamageManager.TryApplyTo` 造成伤害。
 
 ### 8. Level：不可变节点图与房间内容注入
 
@@ -226,6 +241,7 @@ GamePlayViewModel（不拥有 IGamePlay）
  │    └── Objects: IReadOnlyNotifiableCollection<SceneObjectViewModel>
  │          │  由 SceneObjectViewModels.Dispatch 按运行时类型创建：
  │          ├── IEntity      ──► EntityViewModel ──► HealthBar (HealthBarViewModel)
+ │          │                                     └─► PendingAction (EntityPendingActionViewModel?) ──► Action (EntityActionViewModel)
  │          └── ISceneObject ──► PlainSceneObjectViewModel
  └── CardDeck (CardDeckViewModel)
       └── HandPile: IReadOnlyNotifiableList<CardViewModel>
@@ -245,8 +261,10 @@ GamePlayViewModel（不拥有 IGamePlay）
 ### 2. 多态场景视图（`SceneUI` & `SceneObjectViews`）
 
 `SceneUI` 绑定 `SceneViewModel.Objects`，收到新增项后通过 `SceneObjectViews.Dispatch.TryCreate(vm, out var view)` 创建继承自 `SceneObjectUI` 的节点：
-- `EntityViewModel` → `EntityUI`（绑定 `HealthBar.ViewModel` 与 `PositionX`）；
+- `EntityViewModel` → `EntityUI`（绑定 `HealthBar.ViewModel`、`PendingActionUI.ViewModel` 与 `PositionX`）；
 - `PlainSceneObjectViewModel` → `null`（无视觉表现的纯逻辑物件不创建子节点）。
+
+`EntityPendingActionUI` 挂载在 `EntityUI` 头顶，在 `ViewModel == null` 时自动隐藏；有值时绑定 `Progress`（`ProgressBar` 已预设 `[0, 1]`）、`Remaining` 与 `Action.Value` / `TypeID`。
 
 注意 `HealthBar.cs` 中的绑定顺序：**必须先绑定 `MaxHP` 再绑定 `HP`**，因为 Godot `Range` 节点改 `MaxValue` 时不会重新推一次 `Value`，而设 `Value` 时会被当前 `MaxValue` 钳制。
 
@@ -269,7 +287,7 @@ GamePlayViewModel（不拥有 IGamePlay）
 
 ### 5. 开发期测试场景
 
-- `BabelRush/Test/TestGamePlay.tscn`：在 `_Ready()` 中加载 `Contents/`、调用 `DispatchManager.Initialize()`、创建含玩家与一个在场敌人的 `CommonGamePlay`、绑定 `GamePlayUI`，并提供按 `RegKey` 加牌与清空手牌测试按钮。
+- `BabelRush/Test/TestGamePlay.tscn`：在 `_Ready()` 中加载 `Contents/`、调用 `DispatchManager.Initialize()`、创建含玩家与一个挂有演示 `ActionGraphBehaviorType` 的在场敌人的 `CommonGamePlay`、绑定 `GamePlayUI`，并提供按 `RegKey` 加牌与清空手牌测试按钮。
 - `BabelRush/Test/TestCard.tscn`：独立调参验证 `CardUI` 与 `CardActionUI` 的试验场。
 
 ---

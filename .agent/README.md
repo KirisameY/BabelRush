@@ -8,16 +8,16 @@
 
 ## 30 秒速览
 
-**BabelRushRecast** 是卡牌 roguelike《BabelRush》的重制版（Godot 4.7.2 + .NET 10 + C# 14）。当前已完成核心纵向切片的骨架与主要链路：内容包与 TOML 数据加载、灰盒卡牌与手牌区拖拽打出（`PlayThreshold`）、`CardDirector` 打牌结算、`Battle` 双方阵营管理与 `DamageManager` 伤害结算均已打通；Scene 已支持多态 `ISceneObject` 及其 Mvvm / Godot 视图分发框架（`DispatchManager` + `TypeDispatch`），关卡骨架（`ILevel`、`LevelMap`、`IRoomDefinition`、`ILevelDefinition`）、`GameRandoms` 与 `[GamePlayAttachedLogic]` 自动装配也已就位。
+**BabelRushRecast** 是卡牌 roguelike《BabelRush》的重制版（Godot 4.7.2 + .NET 10 + C# 14）。当前已完成核心纵向切片的骨架与主要链路：内容包与 TOML 数据加载、灰盒卡牌与手牌区拖拽打出（`PlayThreshold`）、`CardDirector` 打牌结算、`Battle` 双方阵营管理、`DamageManager` 伤害结算、实体 `PendingAction` 与决策图行为（`ActionGraphBehaviorType`）均已打通并接入意图 UI；Scene 已支持多态 `ISceneObject` 及其 Mvvm / Godot 视图分发框架（`DispatchManager` + `TypeDispatch`），关卡骨架（`ILevel`、`LevelMap`、`IRoomDefinition`、`ILevelDefinition`）、`GameRandoms` 与 `[GamePlayAttachedLogic]` 自动装配也已就位。
 
 ### 当前基线
 
 | 项 | 值 |
 | --- | --- |
-| 分支 / HEAD | `master` @ `8c3ada0` |
+| 分支 / HEAD | `master` @ `b7f7996` |
 | 构建 | `dotnet build .\BabelRushR.sln` 通过（0 错误、6 个既有 `CS8604` 警告）；产出 `BabelRush/.godot/mono/temp/bin/Debug/BabelRushR.dll` |
 | SDK 版本 | `.NET 10.0.100`（仓库根 `global.json` 钉住） |
-| 测试 | Core **255 / 255**、Mvvm **72 / 72**（均为 xunit.v3 / MTP 可执行文件，直接跑 exe，勿用 `dotnet test`） |
+| 测试 | Core **276 / 276**、Mvvm **75 / 75**（均为 xunit.v3 / MTP 可执行文件，直接跑 exe，勿用 `dotnet test`） |
 
 ---
 

@@ -1,12 +1,12 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://bbyf0mvi4mtua"]
 
-[ext_resource type="Script" path="res://GUI/Entities/Components/EntityPendingActionUI.cs" id="1_pa"]
+[ext_resource type="Script" uid="uid://b2vxuhehxvb1h" path="res://GUI/Entities/Components/EntityPendingActionUI.cs" id="1_pa"]
 
-[node name="EntityPendingActionUI" type="Node2D"]
+[node name="EntityPendingActionUI" type="Node2D" unique_id=1740583053]
 visible = false
 script = ExtResource("1_pa")
 
-[node name="ProgressBar" type="ProgressBar" parent="."]
+[node name="ProgressBar" type="ProgressBar" parent="." unique_id=462197409]
 offset_left = -70.0
 offset_top = -12.0
 offset_right = 70.0
@@ -15,14 +15,14 @@ max_value = 1.0
 step = 0.001
 show_percentage = false
 
-[node name="ActionLabel" type="Label" parent="."]
+[node name="ActionLabel" type="Label" parent="." unique_id=91141767]
 offset_left = -70.0
 offset_top = -36.0
 offset_right = 20.0
 offset_bottom = -13.0
 text = "action"
 
-[node name="CountdownLabel" type="Label" parent="."]
+[node name="CountdownLabel" type="Label" parent="." unique_id=1160403793]
 offset_left = 20.0
 offset_top = -36.0
 offset_right = 70.0
