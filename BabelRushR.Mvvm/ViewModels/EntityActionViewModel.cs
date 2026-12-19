@@ -5,6 +5,7 @@ using BabelRushR.Core.EntityAction;
 using BabelRushR.Mvvm.Infrastructure;
 
 using KirisameY.GenericUtils;
+using KirisameY.Registration.Data;
 
 namespace BabelRushR.Mvvm.ViewModels;
 
@@ -17,6 +18,7 @@ public class EntityActionViewModel(IEntityAction action) : ViewModelBase<EntityA
         }.ToFrozenDictionary()
     );
 
+    public RegKey TypeID => action.TypeID;
     public Optional<int> BaseValue => action is IValuedEntityAction valued ? Optional.From(valued.Value.BaseValue) : Optional.Empty<int>();
     public Optional<int> Value => action is IValuedEntityAction valued ? Optional.From(valued.Value.Value) : Optional.Empty<int>();
 }

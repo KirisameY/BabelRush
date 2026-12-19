@@ -3,6 +3,7 @@
 [ext_resource type="Texture2D" uid="uid://2qy2f20uqwy" path="res://icon.svg" id="1_8lagd"]
 [ext_resource type="Script" uid="uid://ir632uuvrcvf" path="res://GUI/Entities/EntityUI.cs" id="1_jptbh"]
 [ext_resource type="PackedScene" uid="uid://drxquc6h00dj3" path="res://GUI/Entities/Components/HealthBar.tscn" id="3_bbnvj"]
+[ext_resource type="PackedScene" path="res://GUI/Entities/Components/EntityPendingActionUI.tscn" id="4_pa"]
 
 [node name="EntityUI" type="Node2D" unique_id=1756563978]
 script = ExtResource("1_jptbh")
@@ -12,3 +13,6 @@ position = Vector2(0, -64)
 texture = ExtResource("1_8lagd")
 
 [node name="HealthBar" parent="." unique_id=128321205 instance=ExtResource("3_bbnvj")]
+
+[node name="EntityPendingActionUI" parent="." instance=ExtResource("4_pa")]
+position = Vector2(0, -145)

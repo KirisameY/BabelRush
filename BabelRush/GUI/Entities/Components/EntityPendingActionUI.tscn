@@ -1,0 +1,31 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://GUI/Entities/Components/EntityPendingActionUI.cs" id="1_pa"]
+
+[node name="EntityPendingActionUI" type="Node2D"]
+visible = false
+script = ExtResource("1_pa")
+
+[node name="ProgressBar" type="ProgressBar" parent="."]
+offset_left = -70.0
+offset_top = -12.0
+offset_right = 70.0
+offset_bottom = 8.0
+max_value = 1.0
+step = 0.001
+show_percentage = false
+
+[node name="ActionLabel" type="Label" parent="."]
+offset_left = -70.0
+offset_top = -36.0
+offset_right = 20.0
+offset_bottom = -13.0
+text = "action"
+
+[node name="CountdownLabel" type="Label" parent="."]
+offset_left = 20.0
+offset_top = -36.0
+offset_right = 70.0
+offset_bottom = -13.0
+text = "0.0s"
+horizontal_alignment = 2

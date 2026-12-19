@@ -25,19 +25,56 @@ public sealed class EntityViewModel(IEntity entity) : SceneObjectViewModel(entit
     private static readonly PropertyChangeReactor<EntityViewModel> Reactions = new(
         new Dictionary<string, (ImmutableArray<Action<EntityViewModel>> Updates, ImmutableArray<string> Notifications)>
         {
-            [nameof(IEntity.IsAlive)] = ([], [nameof(IsAlive)]),
+            [nameof(IEntity.IsAlive)]       = ([], [nameof(IsAlive)]),
+            [nameof(IEntity.PendingAction)] = ([UpdatePendingAction], [nameof(PendingAction), nameof(HasPendingAction)]),
         }.ToFrozenDictionary()
     );
 
-    public IEntity SourceEntity => entity;
+    private readonly IEntity _entity = entity;
+    private EntityPendingActionViewModel? _pendingAction;
 
-    public HealthBarViewModel HealthBar => field ??= Track(new HealthBarViewModel(entity.Health));
+    public IEntity SourceEntity => _entity;
 
-    public bool IsAlive => entity.IsAlive;
+    public HealthBarViewModel HealthBar => field ??= Track(new HealthBarViewModel(_entity.Health));
+
+    public EntityPendingActionViewModel? PendingAction
+    {
+        get
+        {
+            if (_entity.PendingAction is not { } current)
+            {
+                if (_pendingAction is not null) ReplacePendingAction(null);
+                return null;
+            }
+            if (!ReferenceEquals(_pendingAction?.Source, current))
+                ReplacePendingAction(new EntityPendingActionViewModel(current));
+            return _pendingAction;
+        }
+    }
+
+    public bool HasPendingAction => PendingAction is not null;
+
+    public bool IsAlive => _entity.IsAlive;
 
     protected override void React(string? propertyName)
     {
         base.React(propertyName);
         Reactions.Forward(propertyName, this, OnPropertyChanged);
+    }
+
+    private static void UpdatePendingAction(EntityViewModel instance)
+    {
+        var current = instance._entity.PendingAction;
+        if (ReferenceEquals(instance._pendingAction?.Source, current)) return;
+        instance.ReplacePendingAction(current is null ? null : new EntityPendingActionViewModel(current));
+    }
+
+    private void ReplacePendingAction(EntityPendingActionViewModel? next)
+    {
+        var old = _pendingAction;
+        _pendingAction = next is null ? null : Track(next);
+        if (old is null) return;
+        Untrack(old);
+        old.Dispose();
     }
 }

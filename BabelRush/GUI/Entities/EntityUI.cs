@@ -27,6 +27,7 @@ public partial class EntityUI : SceneObjectUI
     #region Nodes & Properties
 
     private HealthBar HealthBar => field ??= GetNode<HealthBar>("HealthBar");
+    private EntityPendingActionUI PendingActionUI => field ??= GetNode<EntityPendingActionUI>("EntityPendingActionUI");
 
     public double PositionX
     {
@@ -62,6 +63,9 @@ public partial class EntityUI : SceneObjectUI
         _binds.AddRange(
             DataBinding.Binder.BindPropertyOneWay(
                 viewModel, vm => vm.HealthBar, this, ui => ui.HealthBar.ViewModel
+            ),
+            DataBinding.Binder.BindPropertyOneWay(
+                viewModel, vm => vm.PendingAction, this, ui => ui.PendingActionUI.ViewModel
             ),
             DataBinding.Binder.BindPropertyOneWay(
                 viewModel, vm => vm.Position, this, ui => ui.PositionX

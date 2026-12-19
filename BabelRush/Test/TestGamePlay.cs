@@ -6,6 +6,10 @@ using BabelRushR.Core.Battle;
 using BabelRushR.Core.Card.Operations;
 using BabelRushR.Core.Card.Types;
 using BabelRushR.Core.Contents;
+using BabelRushR.Core.Entity.Behaviors.ActionGraph;
+using BabelRushR.Core.Entity.Types;
+using BabelRushR.Core.EntityAction;
+using BabelRushR.Core.EntityAction.Types;
 using BabelRushR.Core.GamePlay;
 using BabelRushR.Game.Bootstrap;
 using BabelRushR.Game.GUI;
@@ -53,7 +57,21 @@ public partial class TestGamePlay : Node
         ClearHandButton.Pressed += ClearHand;
 
         // 走在 VM 建好之后：这条走的是集合绑定的增量 Add 分支，而不是绑定时的那次全量同步。
-        var enemy = new TestEntity(maxHP: 12) { Position = 200 };
+        var demoGraph = new ActionGraphBehaviorType(
+            RegKey.From("core", "demo_enemy_ai"),
+            "attack",
+            Nodes:
+            [
+                new("attack", 2.5, new EntityActionEntry(ConstantEntityActionTypes.Attack.ID, 4), new FixedActionTransition("idle")),
+                new("idle", 1.5, new EntityActionEntry(ConstantEntityActionTypes.Idle.ID), new FixedActionTransition("attack")),
+                new("heavy", 1.5, new EntityActionEntry(ConstantEntityActionTypes.Attack.ID, 8), new FixedActionTransition("idle"), Interruptible: false),
+            ],
+            Interrupts:
+            [
+                new(new HpBelowCondition(Ratio: 0.5), "heavy", InterruptTriggerMode.Once),
+            ]);
+        var enemy = new RecordEntityType(RegKey.From("core", "demo_enemy"), 20, demoGraph).CreateEntity();
+        enemy.Position = 200;
         _gamePlay.Scene.AddObject(enemy);
         _gamePlay.Battle.TryJoinBattle(enemy, BattleSide.Enemy);
     }
