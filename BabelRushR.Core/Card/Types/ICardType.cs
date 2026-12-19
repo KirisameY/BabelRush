@@ -10,5 +10,7 @@ public interface ICardType
 {
     RegKey ID { get; }
 
+    IReadOnlySet<RegKey> Tags { get; }
+
     ICard CreateCard();
 }

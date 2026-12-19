@@ -1,8 +1,10 @@
-﻿using System.Runtime.CompilerServices;
+﻿using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 
 using BabelRushR.Core.Common;
 using BabelRushR.Core.Entity;
 using BabelRushR.Core.GamePlay;
+using BabelRushR.Core.Loot;
 using BabelRushR.Core.Scenery.Objects;
 
 using KirisameY.NotifiableCollections.Collections;
@@ -14,6 +16,7 @@ public sealed class Battle : ObservableObject
     private readonly IGamePlay _gamePlay;
     private readonly NotifiableList<IEntity> _allies = [];
     private readonly NotifiableList<IEntity> _enemies = [];
+    private readonly NotifiableList<ILootTable> _lootTables = [];
     private readonly Dictionary<IEntity, BattleSide> _sides = [];
 
     public Battle(IGamePlay gamePlay)
@@ -26,6 +29,16 @@ public sealed class Battle : ObservableObject
     public IReadOnlyNotifiableList<IEntity> Allies => field ??= _allies.AsReadOnlyNotifiableList();
 
     public IReadOnlyNotifiableList<IEntity> Enemies => field ??= _enemies.AsReadOnlyNotifiableList();
+
+    public IReadOnlyNotifiableList<ILootTable> LootTables => field ??= _lootTables.AsReadOnlyNotifiableList();
+
+    public void AddLootTable(ILootTable lootTable) => _lootTables.Add(lootTable);
+
+    public void AddLootTables(IEnumerable<ILootTable> lootTables)
+    {
+        foreach (var lootTable in lootTables)
+            _lootTables.Add(lootTable);
+    }
 
     // 与 EntityBase.IsAlive 同样的写法：派生值，只在真正翻转时补一次属性通知。
     public bool IsInBattle => _enemies.Count > 0;
@@ -95,10 +108,16 @@ public sealed class Battle : ObservableObject
         UnitsOf(side).Remove(unit);
 
         var ended = side is BattleSide.Enemy && _enemies.Count == 0;
-        if (ended) OnPropertyChanged(nameof(IsInBattle));
+        ImmutableArray<ILootTable> endedLootTables = [];
+        if (ended)
+        {
+            endedLootTables = [.. _lootTables];
+            _lootTables.Clear();
+            OnPropertyChanged(nameof(IsInBattle));
+        }
 
         _gamePlay.EventBus.Publish(new BattleUnitLeftEvent(unit, side));
-        if (ended) _gamePlay.EventBus.Publish(new BattleEndedEvent(endReason));
+        if (ended) _gamePlay.EventBus.Publish(new BattleEndedEvent(endReason, endedLootTables));
         return true;
     }
 

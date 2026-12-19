@@ -1,5 +1,8 @@
-﻿using BabelRushR.Core.Entity;
+﻿using System.Collections.Immutable;
+
+using BabelRushR.Core.Entity;
 using BabelRushR.Core.GamePlay;
+using BabelRushR.Core.Loot;
 
 namespace BabelRushR.Core.Battle;
 
@@ -22,7 +25,10 @@ public enum BattleEndReason
 /// <summary>
 /// 战斗已结束，意味着最后一个敌人已经离开战斗。
 /// </summary>
-public sealed record BattleEndedEvent(BattleEndReason Reason) : BattleEvent;
+public sealed record BattleEndedEvent(BattleEndReason Reason, ImmutableArray<ILootTable> LootTables = default) : BattleEvent
+{
+    public ImmutableArray<ILootTable> LootTables { get; } = LootTables.IsDefault ? [] : LootTables;
+}
 
 /// <summary>
 /// 单位已加入 <paramref name="Side"/> 阵营。

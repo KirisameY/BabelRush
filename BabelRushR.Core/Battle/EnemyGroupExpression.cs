@@ -3,6 +3,10 @@ using System.Collections.Immutable;
 using BabelRushR.Core.Entity;
 using BabelRushR.Core.Scenery.Objects;
 
+using KirisameY.Registration.Data;
+
+using Tomlyn.Serialization;
+
 namespace BabelRushR.Core.Battle;
 
 public sealed record EnemyGroupExpression(
@@ -12,6 +16,10 @@ public sealed record EnemyGroupExpression(
 ) : ISceneObjectExpression
 {
     public ImmutableList<Entry> Enemies { get; } = Enemies ?? [];
+
+    // Tomlyn 仅从属性读取 [TomlSingleOrArray]，不能放在主构造位置参数上。
+    [TomlSingleOrArray]
+    public ImmutableList<RegKey> LootTables { get; init; } = [];
 
     public IEnumerable<SceneObjectPlacement> CreateObjects()
     {
@@ -31,7 +39,8 @@ public sealed record EnemyGroupExpression(
 
         var trigger = new EnemyEncounterTriggerObject(
             [.. spawned],
-            EnemyEncounterTriggerObject.DefaultRange + TriggerRangeOffset);
+            EnemyEncounterTriggerObject.DefaultRange + TriggerRangeOffset,
+            [.. LootTables]);
         placements.Add(new SceneObjectPlacement(trigger, EnemyEncounterTriggerObject.DefaultOffset + TriggerOffset));
         return placements;
     }
