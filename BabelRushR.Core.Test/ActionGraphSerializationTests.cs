@@ -286,6 +286,57 @@ public class ActionGraphSerializationTests
         slime.Update(1.0);   // 执行 rage(12)
         Assert.Equal(23, player.Health.HP);
     }
+
+    [Fact]
+    public void Transition_Table_Error_Preserves_Original_Toml_Line_Number()
+    {
+        const string toml = """
+                            [[behavior]]
+                            "$type" = "action_graph"
+                            id = "bad_transition_line"
+                            entry = "first"
+
+                            [[behavior.nodes]]
+                            id = "first"
+                            duration = 1.0
+                            action = { type = "core:idle" }
+                            next = "second"
+
+                            [[behavior.nodes]]
+                            id = "second"
+                            duration = 1.0
+                            action = { type = "core:idle" }
+                            [behavior.nodes.next]
+                            "$type" = "does_not_exist"
+                            """;
+
+        var options = SerializingOptions.WithDefaultNamespace("pack") with
+        {
+            RootValueHandling = TomlRootValueHandling.WrapInRootKey,
+            RootValueKeyName = "behavior",
+        };
+
+        var ex = Assert.Throws<TomlException>(() =>
+            TomlSerializer.Deserialize<IReadOnlyList<IEntityBehaviorType>>(toml, options));
+
+        // 未知 "$type" 位于原始 TOML 第 17 行，而不是子表内的第 1 行。
+        Assert.Equal(17, ex.Line);
+    }
+
+    [Fact]
+    public void TomlTypeInfoHelper_Caches_Resolved_TypeInfo_Per_Options()
+    {
+        var options = SerializingOptions.WithDefaultNamespace("pack");
+
+        var first = TomlTypeInfoHelper.ResolveTypeInfo(options, typeof(IActionTransition));
+        var second = TomlTypeInfoHelper.ResolveTypeInfo(options, typeof(IActionTransition));
+        var fallbackFirst = TomlTypeInfoHelper.ResolveFallbackTypeInfo(options, typeof(IActionTransition));
+        var fallbackSecond = TomlTypeInfoHelper.ResolveFallbackTypeInfo(options, typeof(IActionTransition));
+
+        Assert.Same(first, second);
+        Assert.Same(fallbackFirst, fallbackSecond);
+        Assert.NotSame(first, fallbackFirst);
+    }
 }
 
 [TomlBaseType<IActionCondition>("test_external_always")]
