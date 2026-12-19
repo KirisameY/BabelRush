@@ -42,9 +42,9 @@ dotnet build .\BabelRushR.sln
 
 ### 3. 验收标准
 
-- `dotnet build .\BabelRushR.sln`：`0 个错误`（目前 `BabelRushR.Core` 有 5 条既有 `CS8604` 警告，`RegistryCreateUtils.CreateFallback` 传入 `ILogger` 处）。
-- `BabelRushR.Core.Test.exe`：`Failed: 0`（当前基线 198 条）。
-- `BabelRushR.Mvvm.Test.exe`：`Failed: 0`（当前基线 72 条）。
+- `dotnet build .\BabelRushR.sln`：`0 个错误`（目前 `BabelRushR.Core` 有 6 条既有 `CS8604` 警告，`RegistryCreateUtils.CreateFallback` 传入 `ILogger` 处）。
+- `BabelRushR.Core.Test.exe`：`Failed: 0`（当前基线见 [README.md](README.md)）。
+- `BabelRushR.Mvvm.Test.exe`：`Failed: 0`（当前基线见 [README.md](README.md)）。
 - 若改动涉及 `BabelRush` 工程，确认产出 `BabelRush/.godot/mono/temp/bin/Debug/BabelRushR.dll`。
 
 ---

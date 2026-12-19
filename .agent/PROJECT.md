@@ -81,7 +81,7 @@ BabelRush (Godot)  ──►  BabelRushR.Mvvm  ──►  BabelRushR.Core
 
 | 项目 | 框架与运行方式 | 当前用例数 | 断言重点 |
 | --- | --- | --- | --- |
-| `BabelRushR.Core.Test` | `xunit.v3` `4.0.2`（MTP exe，直接运行） | 254 | 领域行为、数值边界、事件发布时机、内容包加载与随机确定性 |
+| `BabelRushR.Core.Test` | `xunit.v3` `4.0.2`（MTP exe，直接运行） | 255 | 领域行为、数值边界、事件发布时机、内容包加载与随机确定性 |
 | `BabelRushR.Mvvm.Test` | `xunit.v3` `4.0.2`（MTP exe，直接运行） | 72 | 属性转发、集合翻译、`TypeDispatch` / `DispatchManager`、释放与生命周期 |
 
 具体构建与运行方式见 [WORKFLOW.md](WORKFLOW.md)。

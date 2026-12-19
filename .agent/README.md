@@ -14,10 +14,10 @@
 
 | 项 | 值 |
 | --- | --- |
-| 分支 / HEAD | `master` @ `a70e87b` |
+| 分支 / HEAD | `master` @ `8c3ada0` |
 | 构建 | `dotnet build .\BabelRushR.sln` 通过（0 错误、6 个既有 `CS8604` 警告）；产出 `BabelRush/.godot/mono/temp/bin/Debug/BabelRushR.dll` |
 | SDK 版本 | `.NET 10.0.100`（仓库根 `global.json` 钉住） |
-| 测试 | Core **254 / 254**、Mvvm **72 / 72**（均为 xunit.v3 / MTP 可执行文件，直接跑 exe，勿用 `dotnet test`） |
+| 测试 | Core **255 / 255**、Mvvm **72 / 72**（均为 xunit.v3 / MTP 可执行文件，直接跑 exe，勿用 `dotnet test`） |
 
 ---
 

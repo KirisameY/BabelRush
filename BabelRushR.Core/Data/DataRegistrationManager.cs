@@ -1,6 +1,6 @@
-﻿using System.Reflection;
-using System.Runtime.CompilerServices;
+﻿using System.Runtime.CompilerServices;
 
+using BabelRushR.Core.Common;
 using BabelRushR.Core.Contents;
 
 using KirisameY.Registration.Registering;
@@ -22,14 +22,8 @@ public static class DataRegistrationManager
 
     private static void InitializeRegisters()
     {
-        var selfAsm = Assembly.GetAssembly(typeof(DataRegistrationManager))!;
-        AppDomain.CurrentDomain
-                 .GetAssemblies()
-                 .Where(asm => asm.GetReferencedAssemblies().Contains(selfAsm.GetName()))
-                 .Prepend(selfAsm)
-                 .SelectMany(assembly => assembly.DefinedTypes)
-                 .Where(type => type.GetCustomAttribute<DataRegisterInitializeAttribute>() is not null)
-                 .ForEach(type => RuntimeHelpers.RunClassConstructor(type.TypeHandle));
+        AttributedTypeScanner.FindTypesWithAttribute<DataRegisterInitializeAttribute>()
+                             .ForEach(type => RuntimeHelpers.RunClassConstructor(type.TypeHandle));
     }
 
     private static readonly List<DataRegistrant> _dataRegistrants = [];

@@ -197,7 +197,7 @@ KirisameY.EventBus.BaseEvent
   6. 扫描 `[AutoContentsLoader]` 自动实例化并注册加载器，同时调用 `SerializingOptions.CollectOptions()`；
   7. 按顺序对每个包匹配已注册路径执行 `loader.Load(packId, entry)`；
   8. `finally` 统一释放所有包文件系统并按引用去重释放 `IDisposable` 加载器。
-- **数据注册表（`DataRegistrationManager`）**：内置 `[AutoContentsLoader("/data")]` 的 `DataLoader` 在创建时扫描 `[DataRegisterInitialize]` 并通过 `RuntimeHelpers.RunClassConstructor` 触发所有静态注册表初始化（当前含 `CardType`、`EntityType`、`EntityBehaviorType`、`EntityActionType`、`RoomDefinition`、`LevelDefinition`），在 `DataLoader.Dispose()` 时触发 `RegisterDone` 冻结注册表。
+- **数据注册表（`DataRegistrationManager`）**：内置 `[AutoContentsLoader("/data")]` 的 `DataLoader` 在创建时复用 `AttributedTypeScanner` 扫描 `[DataRegisterInitialize]` 并通过 `RuntimeHelpers.RunClassConstructor` 触发所有静态注册表初始化（当前含 `CardType`、`EntityType`、`EntityBehaviorType`、`EntityActionType`、`RoomDefinition`、`LevelDefinition`），在 `DataLoader.Dispose()` 时触发 `RegisterDone` 冻结注册表。
 - **TOML 反序列化配置收集（`SerializingOptions.CollectOptions()`）**：一次性扫描 `[TomlBaseType<TBase>("disc")]`、`[TomlConverterFor]` / `ICollectableConverter<TSelf>`（后者优先）、`[TomlTypeInfo]` + `ICollectableTypeInfo<TSelf>`。扫描复用 `AttributedTypeScanner`（只扫 Core 及直接引用 Core 的非动态程序集，按程序集名 → 类型全名稳定排序）。
 
 ---

@@ -484,6 +484,31 @@ public class PackLoadingTests
         Assert.Contains(context.Assemblies, assembly => assembly.GetName().Name == assemblyName);
     }
 
+    [Fact]
+    public void LoadPacks_Initializes_DataRegisterInitialize_Types_In_Pack_Assemblies()
+    {
+        const string assemblyName = "Fixture.PackAssembly.DataRegisterInit";
+        const string markerKey = "BabelRushR.Core.Test.DataRegisterInit";
+        AppDomain.CurrentDomain.SetData(markerKey, null);
+
+        try
+        {
+            using var env = new PackTestEnvironment();
+            env.AddDirectoryPack(new PackSpec("asm-data-init")
+                               .WithFile("$assemblies/DataInit.dll",
+                                         TestAssemblyBuilder.BuildDataRegisterInitializerAssembly(assemblyName, markerKey)));
+
+            env.Load();
+
+            // 用 AppDomain.GetData 断言而非反射读静态字段，避免断言本身触发 .cctor 造成假阳性。
+            Assert.Equal("initialized", AppDomain.CurrentDomain.GetData(markerKey));
+        }
+        finally
+        {
+            AppDomain.CurrentDomain.SetData(markerKey, null);
+        }
+    }
+
     private static AssemblyLoadContext FindPackContext(string packId)
     {
         var expectedName = $"PackAsmCtx({packId})";

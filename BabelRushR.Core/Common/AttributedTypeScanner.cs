@@ -6,7 +6,7 @@ namespace BabelRushR.Core.Common;
 ///     在 Core 及其已加载的引用程序集里发现带指定特性的类型，并提供自动注册前的类型校验。
 /// </summary>
 /// <remarks>
-///     GamePlay 事件处理器、资源加载器、TOML 反序列化配置与分发表容器共用这套规则：只扫描 Core 程序集和直接引用 Core 的非动态程序集；
+///     GamePlay 事件处理器、资源加载器、数据注册表初始化、TOML 反序列化配置与分发表容器共用这套规则：只扫描 Core 程序集和直接引用 Core 的非动态程序集；
 ///     <c>GetTypes()</c> 包含 private 嵌套类型；<see cref="ReflectionTypeLoadException"/> 时保留成功加载的类型。
 ///     结果按「程序集名 → 类型全名」排序，保证注册顺序稳定。
 /// </remarks>
