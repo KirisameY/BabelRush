@@ -112,6 +112,13 @@ public class CommonEntityHealth(int maxHP) : ObservableObject, IEntityHealth
 
 ---
 
+## 框架克制原则（YAGNI）
+
+- 搭建框架与扩展点时，**只实现当前明确需要、确定会用到的具体变体与配置项**。
+- 不要顺手堆砌大量尚未确认需求的具体实现、预留开关、上下文参数或冗余状态字段；扩展空间留给多态接口与注册表，而不是提前塞满猜测性代码。
+
+---
+
 ## 包内路径（`UPath`）
 
 内容包内路径一律使用 Zio 的 **`UPath`**，且必须是**从包根 `UPath.Root` 算起的绝对路径**（如 `/cards`、`/data`、`/$assemblies`），不使用裸 `string`：

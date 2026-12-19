@@ -1,6 +1,5 @@
 using BabelRushR.Core.Battle;
 using BabelRushR.Core.Entity;
-using BabelRushR.Core.Entity.Actions;
 using BabelRushR.Core.Entity.Behaviors.ActionGraph;
 using BabelRushR.Core.Entity.Types;
 using BabelRushR.Core.EntityAction;
@@ -46,20 +45,18 @@ public class ActionGraphBehaviorTests
     }
 
     [Fact]
-    public void OnlyInBattle_Waits_For_Battle_Clears_On_Leave_And_Respects_ResetOnLeaveBattle()
+    public void Behavior_Runs_Only_In_Battle_Clears_On_Leave_And_Resets_On_Reenter()
     {
-        var resetGraph = new ActionGraphBehaviorType(
-            RegKey.From("test", "reset_graph"),
+        var graph = new ActionGraphBehaviorType(
+            RegKey.From("test", "battle_graph"),
             "first",
             Nodes:
             [
                 new("first", 2.0, Attack(3), new FixedActionTransition("second")),
                 new("second", 2.0, Attack(9), new FixedActionTransition("first")),
-            ],
-            OnlyInBattle: true,
-            ResetOnLeaveBattle: true);
+            ]);
 
-        var (gp, player, enemy) = SetupBattle(resetGraph, joinBattle: false);
+        var (gp, player, enemy) = SetupBattle(graph, joinBattle: false);
         enemy.Update(1.0);
         Assert.Null(enemy.PendingAction);
 
@@ -81,69 +78,6 @@ public class ActionGraphBehaviorTests
         gp.Battle.TryJoinBattle(enemy, BattleSide.Enemy);
         enemy.Update(0.1);
         Assert.Equal(3, ((IValuedEntityAction)enemy.PendingAction!.Action).Value.Value);
-
-        // ResetOnLeaveBattle = false 时保留进度到 second
-        var keepGraph = resetGraph with { ID = RegKey.From("test", "keep_graph"), ResetOnLeaveBattle = false };
-        var (gp2, player2, enemy2) = SetupBattle(keepGraph);
-        enemy2.Update(0.1); // 进入 first
-        enemy2.Update(2.0); // 执行 first，切到 second
-        Assert.Equal(9, ((IValuedEntityAction)enemy2.PendingAction!.Action).Value.Value);
-
-        gp2.Battle.TryLeaveBattle(enemy2);
-        enemy2.Update(0.1);
-        Assert.Null(enemy2.PendingAction);
-
-        gp2.Battle.TryJoinBattle(enemy2, BattleSide.Enemy);
-        enemy2.Update(0.1); // 外部取消恢复 -> 走 second.Next -> first
-        Assert.NotNull(enemy2.PendingAction);
-        Assert.Equal(3, ((IValuedEntityAction)enemy2.PendingAction!.Action).Value.Value);
-    }
-
-    [Fact]
-    public void Sequence_Supports_Looping_And_NonLooping_Stop()
-    {
-        var loopGraph = new ActionGraphBehaviorType(
-            RegKey.From("test", "seq_loop"),
-            "hub",
-            Nodes:
-            [
-                new("hub", 1.0, Attack(1), new SequenceActionTransition(["a", "b"], Loop: true)),
-                new("a", 1.0, Attack(2), new FixedActionTransition("hub")),
-                new("b", 1.0, Attack(5), new FixedActionTransition("hub")),
-            ]);
-
-        var (_, player, enemy) = SetupBattle(loopGraph);
-        var values = new List<int>();
-        void RecordCurrent() => values.Add(((IValuedEntityAction)enemy.PendingAction!.Action).Value.Value);
-
-        enemy.Update(0.1); RecordCurrent(); // hub(1)
-        enemy.Update(1.0); RecordCurrent(); // a(2)
-        enemy.Update(1.0); RecordCurrent(); // hub(1)
-        enemy.Update(1.0); RecordCurrent(); // b(5)
-        enemy.Update(1.0); RecordCurrent(); // hub(1)
-        enemy.Update(1.0); RecordCurrent(); // a(2) (loop)
-
-        Assert.Equal([1, 2, 1, 5, 1, 2], values);
-        Assert.Equal(50 - (1 + 2 + 1 + 5 + 1), player.Health.HP);
-
-        var onceGraph = new ActionGraphBehaviorType(
-            RegKey.From("test", "seq_once"),
-            "hub",
-            Nodes:
-            [
-                new("hub", 1.0, Attack(1), new SequenceActionTransition(["a"], Loop: false)),
-                new("a", 1.0, Attack(2), new FixedActionTransition("hub")),
-            ]);
-
-        var (_, _, enemy2) = SetupBattle(onceGraph);
-        enemy2.Update(0.1); // hub
-        enemy2.Update(1.0); // a
-        enemy2.Update(1.0); // hub
-        enemy2.Update(1.0); // sequence exhausted -> stop
-
-        Assert.Null(enemy2.PendingAction);
-        enemy2.Update(5.0);
-        Assert.Null(enemy2.PendingAction);
     }
 
     [Fact]
@@ -189,7 +123,7 @@ public class ActionGraphBehaviorTests
     }
 
     [Fact]
-    public void Conditional_And_Stop_Transitions_Follow_Definition_Order()
+    public void Conditional_With_Logical_Combinators_And_Stop_Follow_Definition_Order()
     {
         var graph = new ActionGraphBehaviorType(
             RegKey.From("test", "conditional"),
@@ -198,27 +132,27 @@ public class ActionGraphBehaviorTests
             [
                 new("start", 1.0, Idle, new ConditionalActionTransition(
                 [
-                    new(new HpBelowCondition(Ratio: 0.5), "low"),
-                    new(new HpBelowCondition(Ratio: 0.8), "mid"),
+                    new(new AllActionCondition([new HpBelowCondition(Ratio: 0.5), new NotActionCondition(new HpBelowCondition(Value: 20))]), "mid_low"),
+                    new(new AnyActionCondition([new HpBelowCondition(Value: 20), new HpBelowCondition(Ratio: 0.8)]), "other"),
                 ], Fallback: "end")),
-                new("low", 1.0, Attack(10), new StopActionTransition()),
-                new("mid", 1.0, Attack(5), new StopActionTransition()),
+                new("mid_low", 1.0, Attack(10), new StopActionTransition()),
+                new("other", 1.0, Attack(5), new StopActionTransition()),
                 new("end", 1.0, Attack(1), new StopActionTransition()),
             ]);
 
-        var (_, _, enemyMid) = SetupBattle(graph, enemyHp: 100);
-        enemyMid.Health.HP = 70;
-        enemyMid.Update(0.1);
-        enemyMid.Update(1.0);
-        Assert.Equal(5, ((IValuedEntityAction)enemyMid.PendingAction!.Action).Value.Value);
-        enemyMid.Update(1.0);
-        Assert.Null(enemyMid.PendingAction);
+        var (_, _, enemyMidLow) = SetupBattle(graph, enemyHp: 100);
+        enemyMidLow.Health.HP = 40;
+        enemyMidLow.Update(0.1);
+        enemyMidLow.Update(1.0);
+        Assert.Equal(10, ((IValuedEntityAction)enemyMidLow.PendingAction!.Action).Value.Value);
+        enemyMidLow.Update(1.0);
+        Assert.Null(enemyMidLow.PendingAction);
 
-        var (_, _, enemyLow) = SetupBattle(graph, enemyHp: 100);
-        enemyLow.Health.HP = 40;
-        enemyLow.Update(0.1);
-        enemyLow.Update(1.0);
-        Assert.Equal(10, ((IValuedEntityAction)enemyLow.PendingAction!.Action).Value.Value);
+        var (_, _, enemyOther) = SetupBattle(graph, enemyHp: 100);
+        enemyOther.Health.HP = 15;
+        enemyOther.Update(0.1);
+        enemyOther.Update(1.0);
+        Assert.Equal(5, ((IValuedEntityAction)enemyOther.PendingAction!.Action).Value.Value);
 
         var (_, _, enemyFallback) = SetupBattle(graph, enemyHp: 100);
         enemyFallback.Update(0.1);
@@ -302,7 +236,7 @@ public class ActionGraphBehaviorTests
     }
 
     [Fact]
-    public void Interrupt_TriggerModes_Once_Edge_Cooldown_And_AllowSelfRetrigger_Work()
+    public void Interrupt_TriggerModes_Once_Edge_And_Cooldown_Work()
     {
         var graph = new ActionGraphBehaviorType(
             RegKey.From("test", "modes"),
@@ -317,39 +251,33 @@ public class ActionGraphBehaviorTests
             Interrupts:
             [
                 new(new HpBelowCondition(Value: 50), "once_node", InterruptTriggerMode.Once),
-                new(new ShieldBelowCondition(Value: 1), "edge_node", InterruptTriggerMode.Edge),
-                new(new HasShieldCondition(Min: 10), "cd_node", InterruptTriggerMode.Cooldown, Cooldown: 3.0),
+                new(new HpBelowCondition(Value: 70), "edge_node", InterruptTriggerMode.Edge),
+                new(new NotActionCondition(new HpBelowCondition(Value: 90)), "cd_node", InterruptTriggerMode.Cooldown, Cooldown: 3.0),
             ]);
 
         var (_, _, enemy) = SetupBattle(graph, enemyHp: 100);
-        enemy.Health.Shield = 5;
+        enemy.Health.HP = 80;
         enemy.Update(0.1); // 无规则命中，留在 idle_loop
         Assert.Equal(ConstantEntityActionTypes.Idle.ID, enemy.PendingAction!.Action.TypeID);
 
-        // Once 触发
+        // Once 触发（HP 40 同时命中 once 和 edge，once 排在前面先触发）
         enemy.Health.HP = 40;
         enemy.Update(0.1);
         Assert.Equal(1, ((IValuedEntityAction)enemy.PendingAction!.Action).Value.Value);
-        enemy.Update(1.0); // once_node 完成回 idle_loop，HP 仍 < 50 但不再触发
+        enemy.Update(1.0); // once_node 完成回 idle_loop，HP 仍 < 50 但不再触发 once；edge 也已记录为 true
         Assert.Equal(ConstantEntityActionTypes.Idle.ID, enemy.PendingAction!.Action.TypeID);
 
-        // Edge 触发：护盾从 5 -> 0
-        enemy.Health.Shield = 0;
+        // Edge 触发：HP 先回到 80 (false)，再跌到 60 (true) 触发上升沿
+        enemy.Health.HP = 80;
+        enemy.Update(0.1);
+        enemy.Health.HP = 60;
         enemy.Update(0.1);
         Assert.Equal(2, ((IValuedEntityAction)enemy.PendingAction!.Action).Value.Value);
-        enemy.Update(1.0); // 回 idle_loop，护盾仍为 0，不再重复触发
+        enemy.Update(1.0); // 回 idle_loop，HP 仍为 60，不再重复触发
         Assert.Equal(ConstantEntityActionTypes.Idle.ID, enemy.PendingAction!.Action.TypeID);
 
-        // 护盾恢复再归零 -> 第二次上升沿触发
-        enemy.Health.Shield = 5;
-        enemy.Update(0.1);
-        enemy.Health.Shield = 0;
-        enemy.Update(0.1);
-        Assert.Equal(2, ((IValuedEntityAction)enemy.PendingAction!.Action).Value.Value);
-        enemy.Update(1.0);
-
-        // Cooldown 触发与冷却
-        enemy.Health.Shield = 12;
+        // Cooldown 触发与冷却：HP 95 (>= 90) 触发 cd_node
+        enemy.Health.HP = 95;
         enemy.Update(0.1);
         Assert.Equal(3, ((IValuedEntityAction)enemy.PendingAction!.Action).Value.Value);
         enemy.Update(1.0); // 剩余冷却 2.0，回 idle_loop 不再触发
@@ -361,43 +289,23 @@ public class ActionGraphBehaviorTests
     }
 
     [Fact]
-    public void BuiltIn_Conditions_And_External_Cancel_Recovery_Work()
+    public void External_Cancel_Recovers_By_Advancing_To_Next_Node()
     {
         var graph = new ActionGraphBehaviorType(
-            RegKey.From("test", "conditions"),
-            "idle",
+            RegKey.From("test", "cancel_recover"),
+            "first",
             Nodes:
             [
-                new("idle", 2.0, Idle, new FixedActionTransition("idle")),
-                new("triggered", 1.0, Attack(4), new StopActionTransition()),
-            ],
-            Interrupts:
-            [
-                new(
-                    new AllActionCondition(
-                    [
-                        new HpAboveCondition(Value: 5),
-                        new BlockBelowCondition(Value: 2),
-                        new AlliesCountCondition(Min: 1, Max: 1),
-                        new EnemiesCountCondition(Min: 1, Max: 1),
-                        new BattleTimeCondition(Min: 1.5),
-                        new ActionCountCondition(Min: 1),
-                        new DistanceToTargetCondition(Min: 2.0, Max: 4.0),
-                        new AnyActionCondition([new NotActionCondition(new HasShieldCondition(Min: 1))]),
-                    ]),
-                    "triggered"),
+                new("first", 2.0, Idle, new FixedActionTransition("second")),
+                new("second", 2.0, Attack(4), new StopActionTransition()),
             ]);
 
-        var (_, _, enemy) = SetupBattle(graph, enemyHp: 20);
-        enemy.Update(0.1); // 进入 idle，battleElapsed=0.1
-
-        // 外部取消：不计入 ActionCount
-        enemy.PendingAction = null;
-        enemy.Update(0.1); // 恢复 idle，actionCount 仍为 0
+        var (_, _, enemy) = SetupBattle(graph);
+        enemy.Update(0.1);
         Assert.Equal(ConstantEntityActionTypes.Idle.ID, enemy.PendingAction!.Action.TypeID);
 
-        // 完成一次 idle，actionCount 变为 1，battleElapsed 达到 2.2 >= 1.5，所有条件满足 -> 立刻跳到 triggered
-        enemy.Update(2.0);
+        enemy.PendingAction = null;
+        enemy.Update(0.1);
         Assert.Equal(4, ((IValuedEntityAction)enemy.PendingAction!.Action).Value.Value);
     }
 

@@ -68,6 +68,7 @@ public partial class TestGamePlay : Node
             ],
             Interrupts:
             [
+                // ReSharper disable once RedundantArgumentDefaultValue
                 new(new HpBelowCondition(Ratio: 0.5), "heavy", InterruptTriggerMode.Once),
             ]);
         var enemy = new RecordEntityType(RegKey.From("core", "demo_enemy"), 20, demoGraph).CreateEntity();

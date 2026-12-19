@@ -7,7 +7,7 @@ using KirisameY.Registration.Data;
 
 namespace BabelRushR.Core.Entity.Behaviors.ActionGraph;
 
-internal sealed record BakedInterruptRule(
+public sealed record BakedInterruptRule(
     int Index,
     IActionCondition When,
     string Target,
@@ -15,7 +15,7 @@ internal sealed record BakedInterruptRule(
     double Cooldown,
     bool AllowSelfRetrigger);
 
-internal sealed record BakedActionGraphNode(
+public sealed record BakedActionGraphNode(
     string Id,
     double Duration,
     IEntityActionType ActionType,
@@ -25,37 +25,14 @@ internal sealed record BakedActionGraphNode(
     ImmutableArray<BakedInterruptRule> AfterGlobalInterrupts,
     bool Interruptible);
 
-internal sealed class BakedActionGraph
+public sealed record BakedActionGraph(
+    ActionGraphBehaviorType Source,
+    RegKey ID,
+    string Entry,
+    FrozenDictionary<string, BakedActionGraphNode> Nodes,
+    ImmutableArray<BakedInterruptRule> GlobalInterrupts,
+    int RuleCount)
 {
-    private BakedActionGraph(
-        ActionGraphBehaviorType source,
-        RegKey id,
-        string entry,
-        FrozenDictionary<string, BakedActionGraphNode> nodes,
-        ImmutableArray<BakedInterruptRule> globalInterrupts,
-        int ruleCount,
-        bool onlyInBattle,
-        bool resetOnLeaveBattle)
-    {
-        Source = source;
-        ID = id;
-        Entry = entry;
-        Nodes = nodes;
-        GlobalInterrupts = globalInterrupts;
-        RuleCount = ruleCount;
-        OnlyInBattle = onlyInBattle;
-        ResetOnLeaveBattle = resetOnLeaveBattle;
-    }
-
-    public ActionGraphBehaviorType Source { get; }
-    public RegKey ID { get; }
-    public string Entry { get; }
-    public FrozenDictionary<string, BakedActionGraphNode> Nodes { get; }
-    public ImmutableArray<BakedInterruptRule> GlobalInterrupts { get; }
-    public int RuleCount { get; }
-    public bool OnlyInBattle { get; }
-    public bool ResetOnLeaveBattle { get; }
-
     public BakedActionGraphNode EntryNode => Nodes[Entry];
 
     public static BakedActionGraph Bake(ActionGraphBehaviorType definition)
@@ -130,9 +107,7 @@ internal sealed class BakedActionGraph
             definition.Entry,
             bakedNodes.ToFrozenDictionary(StringComparer.Ordinal),
             globalRules,
-            nextRuleIndex,
-            definition.OnlyInBattle,
-            definition.ResetOnLeaveBattle);
+            nextRuleIndex);
     }
 
     private static void ValidateTransition(RegKey graphId, string nodeId, IActionTransition transition, HashSet<string> nodeIds)
@@ -143,21 +118,17 @@ internal sealed class BakedActionGraph
                 throw new InvalidOperationException($"ActionGraph '{graphId}' node '{nodeId}' transitions to unknown node '{target}'.");
         }
 
-        switch (transition)
+        if (transition is WeightedRandomActionTransition weighted)
         {
-            case SequenceActionTransition seq when seq.Targets.Count == 0:
-                throw new InvalidOperationException($"ActionGraph '{graphId}' node '{nodeId}' has an empty sequence transition.");
-            case WeightedRandomActionTransition weighted:
-                if (weighted.Choices.Count == 0)
-                    throw new InvalidOperationException($"ActionGraph '{graphId}' node '{nodeId}' has an empty weighted_random transition.");
-                foreach (var choice in weighted.Choices)
-                {
-                    if (!double.IsFinite(choice.Weight) || choice.Weight <= 0)
-                        throw new InvalidOperationException($"ActionGraph '{graphId}' node '{nodeId}' has non-positive weight {choice.Weight} for target '{choice.Target}'.");
-                }
-                if (weighted.MaxConsecutive is <= 0)
-                    throw new InvalidOperationException($"ActionGraph '{graphId}' node '{nodeId}' has invalid max_consecutive {weighted.MaxConsecutive}.");
-                break;
+            if (weighted.Choices.Count == 0)
+                throw new InvalidOperationException($"ActionGraph '{graphId}' node '{nodeId}' has an empty weighted_random transition.");
+            foreach (var choice in weighted.Choices)
+            {
+                if (!double.IsFinite(choice.Weight) || choice.Weight <= 0)
+                    throw new InvalidOperationException($"ActionGraph '{graphId}' node '{nodeId}' has non-positive weight {choice.Weight} for target '{choice.Target}'.");
+            }
+            if (weighted.MaxConsecutive is <= 0)
+                throw new InvalidOperationException($"ActionGraph '{graphId}' node '{nodeId}' has invalid max_consecutive {weighted.MaxConsecutive}.");
         }
     }
 }

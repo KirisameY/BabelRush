@@ -25,8 +25,6 @@ public class ActionGraphSerializationTests
                             "$type" = "action_graph"
                             id = "goblin_ai"
                             entry = "slash"
-                            only_in_battle = true
-                            reset_on_leave_battle = false
 
                             [[behavior.interrupts]]
                             target = "enrage"
@@ -54,8 +52,8 @@ public class ActionGraphSerializationTests
                             target = "enrage"
                             trigger_mode = "edge"
                             [behavior.nodes.interrupts.when]
-                            "$type" = "distance_to_target"
-                            max = 2.0
+                            "$type" = "hp_below"
+                            ratio = 0.3
 
                             [[behavior.nodes.interrupts]]
                             target = "rest"
@@ -65,13 +63,13 @@ public class ActionGraphSerializationTests
                             [behavior.nodes.interrupts.when]
                             "$type" = "all"
                             [[behavior.nodes.interrupts.when.conditions]]
-                            "$type" = "has_shield"
-                            min = 1
+                            "$type" = "hp_below"
+                            value = 80
                             [[behavior.nodes.interrupts.when.conditions]]
                             "$type" = "not"
                             [behavior.nodes.interrupts.when.conditions.condition]
-                            "$type" = "hp_above"
-                            value = 80
+                            "$type" = "hp_below"
+                            value = 20
 
                             [[behavior.nodes]]
                             id = "combo"
@@ -84,11 +82,8 @@ public class ActionGraphSerializationTests
                             id = "rest"
                             duration = 1.0
                             action = { type = "core:idle" }
-
                             [behavior.nodes.next]
-                            "$type" = "sequence"
-                            loop = true
-                            targets = ["slash", "combo"]
+                            "$type" = "stop"
 
                             [[behavior.nodes]]
                             id = "enrage"
@@ -104,11 +99,11 @@ public class ActionGraphSerializationTests
                             [behavior.nodes.next.branches.when]
                             "$type" = "any"
                             [[behavior.nodes.next.branches.when.conditions]]
-                            "$type" = "action_count"
-                            min = 3
+                            "$type" = "hp_below"
+                            ratio = 0.25
                             [[behavior.nodes.next.branches.when.conditions]]
-                            "$type" = "battle_time"
-                            min = 10.0
+                            "$type" = "hp_below"
+                            value = 10
                             """;
 
         var options = SerializingOptions.WithDefaultNamespace("pack") with
@@ -121,8 +116,6 @@ public class ActionGraphSerializationTests
 
         Assert.Equal(RegKey.From("pack", "goblin_ai"), graph.ID);
         Assert.Equal("slash", graph.Entry);
-        Assert.True(graph.OnlyInBattle);
-        Assert.False(graph.ResetOnLeaveBattle);
         Assert.Equal(4, graph.Nodes.Count);
 
         var globalRule = Assert.Single(graph.Interrupts);
@@ -150,8 +143,7 @@ public class ActionGraphSerializationTests
         var rest = graph.Nodes[2];
         Assert.Equal(ConstantEntityActionTypes.Idle.ID, rest.Action.Type);
         Assert.Equal(0, rest.Action.Value);
-        var sequence = Assert.IsType<SequenceActionTransition>(rest.Next);
-        Assert.Equal(["slash", "combo"], sequence.Targets);
+        Assert.IsType<StopActionTransition>(rest.Next);
 
         var enrage = graph.Nodes[3];
         Assert.False(enrage.Interruptible);
@@ -342,13 +334,13 @@ public class ActionGraphSerializationTests
 [TomlBaseType<IActionCondition>("test_external_always")]
 public sealed record ExternalAlwaysCondition : IActionCondition
 {
-    public bool Evaluate(ActionGraphEvalContext ctx) => true;
+    public bool Evaluate(ActionGraphContext ctx) => true;
 }
 
 [TomlBaseType<IActionTransition>("test_external_fixed")]
 public sealed record ExternalFixedTransition(string Target) : IActionTransition
 {
-    public string? SelectNext(ActionGraphEvalContext ctx) => Target;
+    public string? SelectNext(ActionGraphContext ctx) => Target;
 
     public IEnumerable<string> ReferencedNodeIds => [Target];
 }

@@ -6,45 +6,21 @@ namespace BabelRushR.Core.Entity.Behaviors.ActionGraph;
 
 [TomlPolymorphic]
 [TomlDerivedType(typeof(FixedActionTransition), "fixed")]
-[TomlDerivedType(typeof(SequenceActionTransition), "sequence")]
 [TomlDerivedType(typeof(WeightedRandomActionTransition), "weighted_random")]
 [TomlDerivedType(typeof(ConditionalActionTransition), "conditional")]
 [TomlDerivedType(typeof(StopActionTransition), "stop")]
 public interface IActionTransition
 {
-    string? SelectNext(ActionGraphEvalContext ctx);
+    string? SelectNext(ActionGraphContext ctx);
 
     IEnumerable<string> ReferencedNodeIds { get; }
 }
 
 public sealed record FixedActionTransition(string Target) : IActionTransition
 {
-    public string? SelectNext(ActionGraphEvalContext ctx) => Target;
+    public string SelectNext(ActionGraphContext ctx) => Target;
 
     public IEnumerable<string> ReferencedNodeIds => [Target];
-}
-
-public sealed record SequenceActionTransition(ImmutableList<string>? Targets = null, bool Loop = true) : IActionTransition
-{
-    public ImmutableList<string> Targets { get; init; } = Targets ?? [];
-
-    public string? SelectNext(ActionGraphEvalContext ctx)
-    {
-        if (Targets.Count == 0) return null;
-
-        var cursor = ctx.GetSequenceCursor();
-        if (cursor >= Targets.Count)
-        {
-            if (!Loop) return null;
-            cursor = 0;
-        }
-
-        var next = Targets[cursor];
-        ctx.SetSequenceCursor(cursor + 1);
-        return next;
-    }
-
-    public IEnumerable<string> ReferencedNodeIds => Targets;
 }
 
 public readonly record struct WeightedTransitionChoice(string Target, double Weight);
@@ -56,14 +32,15 @@ public sealed record WeightedRandomActionTransition(
 {
     public ImmutableList<WeightedTransitionChoice> Choices { get; init; } = Choices ?? [];
 
-    public string? SelectNext(ActionGraphEvalContext ctx)
+    public string? SelectNext(ActionGraphContext ctx)
     {
         if (Choices.Count == 0) return null;
 
         var maxAllowed = NoRepeat ? 1 : MaxConsecutive;
-        List<WeightedTransitionChoice> candidates = maxAllowed is { } limit && ctx.ConsecutiveNodeId is { } last && ctx.ConsecutiveCount >= limit
-            ? [.. Choices.Where(c => !string.Equals(c.Target, last, StringComparison.Ordinal))]
-            : [.. Choices];
+        List<WeightedTransitionChoice> candidates =
+            maxAllowed is { } limit && ctx.Behavior.ConsecutiveNodeId is { } last && ctx.Behavior.ConsecutiveCount >= limit
+                ? [.. Choices.Where(c => !string.Equals(c.Target, last, StringComparison.Ordinal))]
+                : [.. Choices];
 
         // 所有候选都被防重复规则过滤时，安全回退到完整集合。
         if (candidates.Count == 0) candidates = [.. Choices];
@@ -92,7 +69,7 @@ public sealed record ConditionalActionTransition(
 {
     public ImmutableList<ConditionalTransitionBranch> Branches { get; init; } = Branches ?? [];
 
-    public string? SelectNext(ActionGraphEvalContext ctx)
+    public string? SelectNext(ActionGraphContext ctx)
     {
         foreach (var branch in Branches)
         {
@@ -107,7 +84,7 @@ public sealed record ConditionalActionTransition(
 
 public sealed record StopActionTransition : IActionTransition
 {
-    public string? SelectNext(ActionGraphEvalContext ctx) => null;
+    public string? SelectNext(ActionGraphContext ctx) => null;
 
     public IEnumerable<string> ReferencedNodeIds => [];
 }
