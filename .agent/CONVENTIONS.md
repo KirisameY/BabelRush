@@ -82,7 +82,7 @@ public class CommonEntityHealth(int maxHP) : ObservableObject, IEntityHealth
 - 自动注册的附加逻辑必须同时标注 `[GamePlayAttachedLogic]` 并实现 `IGamePlayAttachedLogic`。
 - `Register(IGamePlay)` 中只做装配；按局保存的状态放在处理器实例或闭包中，不要使用 `static` 字段跨局共享状态。
 - 返回的 `IDisposable?` 挂载到 `IGamePlay.Disposing`，随 `CommonGamePlay.Dispose()` 释放；无资源时返回 `null`。
-- 不要依赖多个附加逻辑之间的注册顺序；`CommonGamePlay.Create` 在 `PCEntity` 入场与入阵之后调用 `RegisterDiscovered`，初始对象不会重放添加事件。
+- 不要依赖多个附加逻辑之间的注册顺序；`CommonGamePlay.Create` 在 `SetLevel`、`PCEntity` 入场/入阵与初始卡组装填之前调用 `RegisterDiscovered`，以便附加逻辑完整接收开局事件。
 
 ### 3. 多态分发表（`[DispatchContainer]`）
 
