@@ -29,6 +29,15 @@ internal static class RegistryTestAccessor
         return new ActionDisposable(() => innerProperty.SetValue(registry, mutable));
     }
 
+    public static void SetEntry<T>(IEnumerableRegistry<T> registry, RegKey key, T value)
+    {
+        var innerProperty = GetInnerRegisterProperty<T>(registry);
+        if (innerProperty?.GetValue(registry) is not MutableRegistry<T> mutable)
+            throw new InvalidOperationException($"Registry for {typeof(T).Name} is already frozen.");
+
+        GetRegDict(mutable)[key] = value;
+    }
+
     public static IDisposable IsolateEntries<T>(IEnumerableRegistry<T> registry)
     {
         var innerProperty = GetInnerRegisterProperty<T>(registry);

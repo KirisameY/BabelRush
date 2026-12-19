@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 
 using BabelRushR.Core.Battle;
+using BabelRushR.Core.Card.Operations;
 using BabelRushR.Core.Common;
 using BabelRushR.Core.Entity;
 using BabelRushR.Core.Level;
@@ -31,10 +32,31 @@ public class CommonGamePlay : ObservableObject, IGamePlay
             PlayerState = new CommonPlayerState(pcEntity, maxAP, apRegeneration),
         };
 
+        GamePlayAttachedLogicManager.RegisterDiscovered(gamePlay);
         gamePlay.SetLevel(level ?? PlaceHolderLevelDefinition.Instance);
         gamePlay.Scene.AddObject(pcEntity);
         gamePlay.Battle.TryJoinBattle(pcEntity, BattleSide.Ally);
+        return gamePlay;
+    }
+
+    public static CommonGamePlay Create(ulong seed, IGameStartInfo startInfo)
+    {
+        var pcEntity = startInfo.CreatePlayerEntity();
+        var gamePlay = new CommonGamePlay
+        {
+            Randoms     = new GameRandoms(seed),
+            Scene       = new CommonScene(),
+            PlayerState = new CommonPlayerState(pcEntity),
+        };
+
         GamePlayAttachedLogicManager.RegisterDiscovered(gamePlay);
+        gamePlay.SetLevel(startInfo.GetInitialLevel());
+        gamePlay.Scene.AddObject(pcEntity);
+        gamePlay.Battle.TryJoinBattle(pcEntity, BattleSide.Ally);
+
+        foreach (var card in startInfo.CreateStartingCards())
+            gamePlay.PlayerState.CardDeck.AddCard(card, CardPile.Draw);
+
         return gamePlay;
     }
 
