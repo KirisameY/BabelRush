@@ -6,7 +6,6 @@ using BabelRushR.Core.Common;
 using BabelRushR.Core.Entity;
 using BabelRushR.Core.Level;
 using BabelRushR.Core.Scenery;
-using BabelRushR.Core.Scenery.Objects;
 
 using KirisameY.EventBus;
 using KirisameY.EventBus.Bus;
@@ -62,7 +61,6 @@ public class CommonGamePlay : ObservableObject, IGamePlay
 
     private const int MaxDeferredStepsPerFrame = 1024;
     private readonly Queue<Action> _deferredActions = [];
-    private ILevel? _level;
 
     public IEventBus<GamePlayEvent> EventBus => field ??= new SimpleEventBus<GamePlayEvent>();
 
@@ -75,7 +73,7 @@ public class CommonGamePlay : ObservableObject, IGamePlay
         {
             if (ReferenceEquals(field, value)) return;
             var old = field;
-            if (old is not null) _level?.OnBeforeSceneReplaced(old);
+            if (old is not null) _level?.NotifyBeforeSceneReplaced(old);
             field = value;
             // ReSharper disable once ConditionalAccessQualifierIsNonNullableAccordingToAPIContract
             old?.Unattach();
@@ -84,7 +82,7 @@ public class CommonGamePlay : ObservableObject, IGamePlay
             if (old is not null)
             {
                 EventBus.Publish(new GamePlaySceneReplacedEvent(old, value));
-                _level?.OnAfterSceneReplaced(value);
+                _level?.NotifyAfterSceneReplaced(value);
             }
         }
     }
@@ -99,6 +97,7 @@ public class CommonGamePlay : ObservableObject, IGamePlay
         }
     }
 
+    private ILevel? _level;
     public ILevel Level
     {
         get => _level ?? (Level = new CommonLevel());
@@ -119,12 +118,6 @@ public class CommonGamePlay : ObservableObject, IGamePlay
         if (_disposed) return;
         _deferredActions.Enqueue(action);
     }
-
-    internal void OnSceneObjectAdded(ISceneObject obj) => _level?.OnSceneObjectAdded(obj);
-    void IGamePlay.OnSceneObjectAdded(ISceneObject obj) => OnSceneObjectAdded(obj);
-
-    internal void OnBeforeSceneObjectsRemoved(IReadOnlyList<ISceneObject> objects) => _level?.OnBeforeSceneObjectsRemoved(objects);
-    void IGamePlay.OnBeforeSceneObjectsRemoved(IReadOnlyList<ISceneObject> objects) => OnBeforeSceneObjectsRemoved(objects);
 
 
     public double Time

@@ -35,11 +35,11 @@ public interface ILevel : INotifyPropertyChanged
 
     protected internal void Unattach();
 
-    protected internal void OnSceneObjectAdded(ISceneObject obj);
+    protected internal void NotifySceneObjectAdded(ISceneObject obj);
 
-    protected internal void OnBeforeSceneObjectsRemoved(IReadOnlyList<ISceneObject> objects);
+    protected internal void NotifyBeforeSceneObjectsRemoved(IReadOnlyList<ISceneObject> objects);
 
-    protected internal void OnBeforeSceneReplaced(IScene oldScene);
+    protected internal void NotifyBeforeSceneReplaced(IScene oldScene);
 
-    protected internal void OnAfterSceneReplaced(IScene newScene);
+    protected internal void NotifyAfterSceneReplaced(IScene newScene);
 }

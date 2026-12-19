@@ -68,13 +68,13 @@ internal sealed class EntityRoomTracker(Func<double, LevelNode?> locateRoom, Act
         }
     }
 
-    public void OnSceneObjectAdded(ISceneObject obj)
+    public void NotifySceneObjectAdded(ISceneObject obj)
     {
         if (_gamePlay is null) return;
         if (obj is IEntity entity) TrackEntity(entity);
     }
 
-    public void OnBeforeSceneObjectsRemoved(IReadOnlyList<ISceneObject> objects)
+    public void NotifyBeforeSceneObjectsRemoved(IReadOnlyList<ISceneObject> objects)
     {
         if (_gamePlay is null) return;
 
@@ -94,7 +94,7 @@ internal sealed class EntityRoomTracker(Func<double, LevelNode?> locateRoom, Act
         if (enqueued) DrainEvents();
     }
 
-    public void OnBeforeSceneReplaced(IScene oldScene)
+    public void NotifyBeforeSceneReplaced(IScene oldScene)
     {
         if (_gamePlay is null) return;
 
@@ -113,7 +113,7 @@ internal sealed class EntityRoomTracker(Func<double, LevelNode?> locateRoom, Act
         DrainEvents();
     }
 
-    public void OnAfterSceneReplaced(IScene newScene)
+    public void NotifyAfterSceneReplaced(IScene newScene)
     {
         if (_gamePlay is null) return;
 

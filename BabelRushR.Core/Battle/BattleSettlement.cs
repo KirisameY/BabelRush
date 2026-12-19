@@ -19,7 +19,6 @@ public sealed class BattleSettlement : ObservableObject
     public BattleSettlement(IGamePlay gamePlay)
     {
         _gamePlay = gamePlay;
-        gamePlay.EventBus.Subscribe<BattleEndedEvent>(OnBattleEnded);
     }
 
     public IReadOnlyNotifiableList<IReward> PendingRewards => field ??= _pendingRewards.AsReadOnlyNotifiableList();
@@ -74,11 +73,10 @@ public sealed class BattleSettlement : ObservableObject
         }
     }
 
-    private void OnBattleEnded(BattleEndedEvent e)
+    internal void Schedule(ImmutableArray<ILootTable> lootTables)
     {
-        if (e.Reason is not BattleEndReason.Victory || e.LootTables.IsDefaultOrEmpty) return;
-
-        _gamePlay.Defer(() => OpenSettlement(e.LootTables));
+        if (lootTables.IsDefaultOrEmpty) return;
+        _gamePlay.Defer(() => OpenSettlement(lootTables));
     }
 
     private void OpenSettlement(ImmutableArray<ILootTable> lootTables)
@@ -100,16 +98,6 @@ public sealed class BattleSettlement : ObservableObject
         if (!wasActive) OnPropertyChanged(nameof(IsActive));
 
         _gamePlay.EventBus.Publish(new BattleSettlementStartedEvent([.. generated]));
-    }
-
-    [GamePlayAttachedLogic]
-    private sealed class Initializer : IGamePlayAttachedLogic
-    {
-        public static IDisposable? Register(IGamePlay gamePlay)
-        {
-            _ = gamePlay.BattleSettlement;
-            return null;
-        }
     }
 }
 

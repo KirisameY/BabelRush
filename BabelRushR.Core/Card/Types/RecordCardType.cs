@@ -30,18 +30,16 @@ public record DelayedRecordCardType(
 {
     public ImmutableList<EntityActionEntry> Actions { get; } = Actions ?? [];
 
-    // Tomlyn 仅从属性读取 [TomlSingleOrArray]，不能放在主构造位置参数上。
+    // Tomlyn 走主构造参数绑定时会忽略属性上的 [TomlSingleOrArray]，因此保持为独立 init 属性。
     [TomlSingleOrArray]
-    public ImmutableList<RegKey> Tags { get; init; } = [];
-
-    private ImmutableHashSet<RegKey> TagSet => field ??= [.. Tags];
-    IReadOnlySet<RegKey> ICardType.Tags => TagSet;
+    public ImmutableHashSet<RegKey> Tags { get; init; } = [];
+    IReadOnlySet<RegKey> ICardType.Tags => Tags;
 
     private RecordCardType FinalType => field ??= new(
         ID,
         Cost,
         [.. Actions.Select(entry => (EntityActionType.Registry[entry.Type], entry.Value))],
-        TagSet);
+        Tags);
 
     public ICard CreateCard() => new RecordTypedCard(FinalType);
 }

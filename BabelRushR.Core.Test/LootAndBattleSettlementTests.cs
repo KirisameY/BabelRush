@@ -226,6 +226,47 @@ public class LootAndBattleSettlementTests
     }
 
     [Fact]
+    public void Manual_Leave_Or_Removing_Living_Last_Enemy_Aborts_Without_Opening_Settlement()
+    {
+        using var _cards = RegistryTestAccessor.IsolateEntries(CardType.Registry);
+        using var _pools = RegistryTestAccessor.IsolateEntries(CardPool.Registry);
+        using var _loot = RegistryTestAccessor.IsolateEntries(LootTable.Registry);
+
+        var c1 = Key("abm_c1");
+        var poolKey = Key("abm_pool");
+        var lootKey = Key("abm_loot");
+        RegistryTestAccessor.SetEntry(CardType.Registry, c1, new RecordCardType(c1, 1, []));
+        RegistryTestAccessor.SetEntry(CardPool.Registry, poolKey, new ExplicitCardPool(poolKey, [new(c1)]));
+        RegistryTestAccessor.SetEntry(LootTable.Registry, lootKey, new CardChoiceLootTable(lootKey, poolKey));
+
+        using var _freezeCards = RegistryTestAccessor.FreezeTemporarily(CardType.Registry);
+        using var _freezePools = RegistryTestAccessor.FreezeTemporarily(CardPool.Registry);
+        using var _freezeLoot = RegistryTestAccessor.FreezeTemporarily(LootTable.Registry);
+
+        using var gamePlay = CommonGamePlay.Create(11, new TestEntity(maxHP: 10));
+        var started = false;
+        gamePlay.EventBus.Subscribe<BattleSettlementStartedEvent>(_ => started = true);
+
+        var enemyA = new TestEntity(maxHP: 5);
+        gamePlay.Scene.AddObject(enemyA);
+        gamePlay.Battle.TryJoinBattle(enemyA, BattleSide.Enemy);
+        gamePlay.Battle.AddLootTable(LootTable.Registry[lootKey]);
+        Assert.True(gamePlay.Battle.TryLeaveBattle(enemyA));
+        gamePlay.Update(0.016);
+        Assert.False(started);
+        Assert.Empty(gamePlay.Battle.LootTables);
+
+        var enemyB = new TestEntity(maxHP: 5);
+        gamePlay.Scene.AddObject(enemyB);
+        gamePlay.Battle.TryJoinBattle(enemyB, BattleSide.Enemy);
+        gamePlay.Battle.AddLootTable(LootTable.Registry[lootKey]);
+        Assert.True(gamePlay.Scene.RemoveObject(enemyB));
+        gamePlay.Update(0.016);
+        Assert.False(started);
+        Assert.Empty(gamePlay.Battle.LootTables);
+    }
+
+    [Fact]
     public void Mutual_Kill_Does_Not_Open_Battle_Settlement()
     {
         using var _cards = RegistryTestAccessor.IsolateEntries(CardType.Registry);

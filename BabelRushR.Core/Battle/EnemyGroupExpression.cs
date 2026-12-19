@@ -17,7 +17,7 @@ public sealed record EnemyGroupExpression(
 {
     public ImmutableList<Entry> Enemies { get; } = Enemies ?? [];
 
-    // Tomlyn 仅从属性读取 [TomlSingleOrArray]，不能放在主构造位置参数上。
+    // Tomlyn 走主构造参数绑定时会忽略属性上的 [TomlSingleOrArray]，因此保持为独立 init 属性。
     [TomlSingleOrArray]
     public ImmutableList<RegKey> LootTables { get; init; } = [];
 

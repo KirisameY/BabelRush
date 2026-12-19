@@ -28,14 +28,14 @@ public class CommonScene : ObservableObject, IScene
         var gamePlay = GamePlay;
         gamePlay?.EventBus.Publish(new SceneObjectAddedToSceneEvent(obj));
         if (gamePlay is not null && obj.Scene == this)
-            gamePlay.OnSceneObjectAdded(obj);
+            gamePlay.Level.NotifySceneObjectAdded(obj);
         return true;
     }
 
     public bool RemoveObject(ISceneObject obj)
     {
         if (!_objects.Contains(obj)) return false;
-        GamePlay?.OnBeforeSceneObjectsRemoved([obj]);
+        GamePlay?.Level.NotifyBeforeSceneObjectsRemoved([obj]);
         if (!_objects.Remove(obj)) return false;
         obj.UnattachFrom(this);
 
@@ -63,7 +63,7 @@ public class CommonScene : ObservableObject, IScene
         // 3. 先通知骨架离房（此时物件仍在场景中），再统一移除并发布离场事件，
         //    避免同步事件处理器在遍历中途看到不一致的中间状态。
         var gamePlay = GamePlay;
-        gamePlay?.OnBeforeSceneObjectsRemoved(_removeBuffer);
+        gamePlay?.Level.NotifyBeforeSceneObjectsRemoved(_removeBuffer);
 
         _removedBuffer.Clear();
         foreach (var obj in _removeBuffer)

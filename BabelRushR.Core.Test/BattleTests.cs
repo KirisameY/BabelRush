@@ -112,7 +112,28 @@ public class BattleTests
         Assert.Empty(battle.Enemies);
         Assert.Collection(events,
             e => Assert.IsType<BattleUnitLeftEvent>(e),
-            e => Assert.Equal(BattleEndReason.Victory, Assert.IsType<BattleEndedEvent>(e).Reason));
+            e => Assert.Equal(BattleEndReason.Aborted, Assert.IsType<BattleEndedEvent>(e).Reason));
+    }
+
+    [Fact]
+    public void Explicit_Victory_Reason_And_Removing_Living_Last_Enemy_Use_Expected_End_Reason()
+    {
+        var gamePlay = NewGamePlay();
+        var battle = gamePlay.Battle;
+        var enemy = AddEntity(gamePlay);
+        battle.TryJoinBattle(enemy, BattleSide.Enemy);
+        var events = RecordBattleEvents(gamePlay);
+
+        Assert.True(battle.TryLeaveBattle(enemy, BattleEndReason.Victory));
+        Assert.Equal(BattleEndReason.Victory, Assert.IsType<BattleEndedEvent>(events[^1]).Reason);
+
+        var livingEnemy = AddEntity(gamePlay);
+        battle.TryJoinBattle(livingEnemy, BattleSide.Enemy);
+        events.Clear();
+
+        Assert.True(gamePlay.Scene.RemoveObject(livingEnemy));
+        gamePlay.Update(0.016);
+        Assert.Equal(BattleEndReason.Aborted, Assert.IsType<BattleEndedEvent>(events[^1]).Reason);
     }
 
     [Fact]

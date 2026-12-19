@@ -206,11 +206,11 @@ public sealed class CommonLevel(LevelMap map) : ObservableObject, ILevel
 
     void ILevel.Unattach() => Unattach();
 
-    void ILevel.OnSceneObjectAdded(ISceneObject obj) => RoomTracker.OnSceneObjectAdded(obj);
+    void ILevel.NotifySceneObjectAdded(ISceneObject obj) => RoomTracker.NotifySceneObjectAdded(obj);
 
-    void ILevel.OnBeforeSceneObjectsRemoved(IReadOnlyList<ISceneObject> objects) => RoomTracker.OnBeforeSceneObjectsRemoved(objects);
+    void ILevel.NotifyBeforeSceneObjectsRemoved(IReadOnlyList<ISceneObject> objects) => RoomTracker.NotifyBeforeSceneObjectsRemoved(objects);
 
-    void ILevel.OnBeforeSceneReplaced(IScene oldScene) => RoomTracker.OnBeforeSceneReplaced(oldScene);
+    void ILevel.NotifyBeforeSceneReplaced(IScene oldScene) => RoomTracker.NotifyBeforeSceneReplaced(oldScene);
 
-    void ILevel.OnAfterSceneReplaced(IScene newScene) => RoomTracker.OnAfterSceneReplaced(newScene);
+    void ILevel.NotifyAfterSceneReplaced(IScene newScene) => RoomTracker.NotifyAfterSceneReplaced(newScene);
 }

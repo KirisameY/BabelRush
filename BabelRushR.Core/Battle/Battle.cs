@@ -99,7 +99,8 @@ public sealed class Battle : ObservableObject
         return true;
     }
 
-    public bool TryLeaveBattle(IEntity unit) => TryLeaveBattleCore(unit, BattleEndReason.Victory);
+    public bool TryLeaveBattle(IEntity unit, BattleEndReason endReason = BattleEndReason.Aborted) =>
+        TryLeaveBattleCore(unit, endReason);
 
     private bool TryLeaveBattleCore(IEntity unit, BattleEndReason endReason)
     {
@@ -117,7 +118,12 @@ public sealed class Battle : ObservableObject
         }
 
         _gamePlay.EventBus.Publish(new BattleUnitLeftEvent(unit, side));
-        if (ended) _gamePlay.EventBus.Publish(new BattleEndedEvent(endReason, endedLootTables));
+        if (ended)
+        {
+            _gamePlay.EventBus.Publish(new BattleEndedEvent(endReason));
+            if (endReason is BattleEndReason.Victory && endedLootTables.Length > 0)
+                _gamePlay.BattleSettlement.Schedule(endedLootTables);
+        }
         return true;
     }
 
@@ -135,10 +141,11 @@ public sealed class Battle : ObservableObject
     private void OnSceneObjectRemovedFromScene(SceneObjectRemovedFromSceneEvent e)
     {
         if (e.Object is not IEntity entity) return;
+        var reason = !entity.IsAlive ? BattleEndReason.Victory : BattleEndReason.Aborted;
         _gamePlay.Defer(() =>
         {
             if (!_gamePlay.Scene.Objects.Contains(entity))
-                TryLeaveBattleCore(entity, BattleEndReason.Victory);
+                TryLeaveBattleCore(entity, reason);
         });
     }
 
