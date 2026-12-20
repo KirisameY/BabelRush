@@ -279,4 +279,50 @@ public class CardPoolTests
         Assert.Same(PlaceHolderCardPool.Instance, CardPool.Fallback);
         Assert.Same(BakedCardPool.Empty, PlaceHolderCardPool.Instance.GetBaked());
     }
+
+    [Fact]
+    public void CardPool_GetBaked_Caches_Per_Instance_And_Rebakes_After_With_Copy()
+    {
+        using var _cards = RegistryTestAccessor.IsolateEntries(CardType.Registry);
+        using var _pools = RegistryTestAccessor.IsolateEntries(CardPool.Registry);
+
+        var tagA = Key("cache_tag_a");
+        var tagB = Key("cache_tag_b");
+        var cardA = Key("cache_card_a");
+        var cardB = Key("cache_card_b");
+        RegistryTestAccessor.SetEntry(CardType.Registry, cardA, new RecordCardType(cardA, 1, [], [tagA]));
+        RegistryTestAccessor.SetEntry(CardType.Registry, cardB, new RecordCardType(cardB, 1, [], [tagB]));
+
+        var explicitPool = new ExplicitCardPool(Key("cache_explicit"), [new(cardA)]);
+        var filterPool = new FilterCardPool(Key("cache_filter")) { IncludeTags = [tagA] };
+        var subAKey = Key("cache_sub_a");
+        var subBKey = Key("cache_sub_b");
+        RegistryTestAccessor.SetEntry(CardPool.Registry, subAKey, new ExplicitCardPool(subAKey, [new(cardA)]));
+        RegistryTestAccessor.SetEntry(CardPool.Registry, subBKey, new ExplicitCardPool(subBKey, [new(cardB)]));
+        var mergedPool = new MergedCardPool(Key("cache_merged"), [new(subAKey)]);
+
+        using var _freezeCards = RegistryTestAccessor.FreezeTemporarily(CardType.Registry);
+        using var _freezePools = RegistryTestAccessor.FreezeTemporarily(CardPool.Registry);
+
+        var exp1 = explicitPool.GetBaked();
+        Assert.Same(exp1, explicitPool.GetBaked());
+        var expCopy = explicitPool with { Cards = [new(cardB)] };
+        var expCopyBaked = expCopy.GetBaked();
+        Assert.NotSame(exp1, expCopyBaked);
+        Assert.Equal(cardB, Assert.Single(expCopyBaked.Entries).Card.ID);
+
+        var flt1 = filterPool.GetBaked();
+        Assert.Same(flt1, filterPool.GetBaked());
+        var fltCopy = filterPool with { IncludeTags = [tagB] };
+        var fltCopyBaked = fltCopy.GetBaked();
+        Assert.NotSame(flt1, fltCopyBaked);
+        Assert.Equal(cardB, Assert.Single(fltCopyBaked.Entries).Card.ID);
+
+        var mrg1 = mergedPool.GetBaked();
+        Assert.Same(mrg1, mergedPool.GetBaked());
+        var mrgCopy = mergedPool with { Pools = [new(subBKey)] };
+        var mrgCopyBaked = mrgCopy.GetBaked();
+        Assert.NotSame(mrg1, mrgCopyBaked);
+        Assert.Equal(cardB, Assert.Single(mrgCopyBaked.Entries).Card.ID);
+    }
 }

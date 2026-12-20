@@ -12,11 +12,17 @@ public sealed record MergedCardPool(
 ) : ICardPool
 {
     private bool _baking;
+    private ICardPool? _cachedSource;
+    private BakedCardPool? _cachedBaked;
 
     public ImmutableList<Entry> Pools { get; init; } = Pools ?? [];
 
     public BakedCardPool GetBaked()
     {
+        // record with 会浅拷贝私有字段，用引用一致性避免复用旧实例的烘焙结果。
+        if (_cachedBaked is not null && ReferenceEquals(_cachedSource, this))
+            return _cachedBaked;
+
         if (_baking)
             throw new InvalidOperationException($"Circular CardPool reference detected involving '{ID}'.");
 
@@ -36,7 +42,10 @@ public sealed record MergedCardPool(
                     entries.Add((subEntry.Card, subEntry.Weight * scale));
             }
 
-            return BakedCardPool.Create(entries);
+            var baked = BakedCardPool.Create(entries);
+            _cachedSource = this;
+            _cachedBaked = baked;
+            return baked;
         }
         finally
         {
