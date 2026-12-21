@@ -5,6 +5,8 @@
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
 │  BabelRush (Godot)                                                   │
+│  启动引导：BabelRushSceneTree（自定义 MainLoop）+ LoadingUI           │
+│  主干入口：Main（MainMenuUI ⇄ CharacterSelectUI → GamePlayUI）        │
 │  节点脚本：GamePlayUI / SceneUI / SceneObjectUI / EntityUI / CardUI  │
 │           HandCardsUI（含 Presentation 分部）                        │
 │  多态视图：SceneObjectViews.Dispatch（TypeDispatch）                 │
@@ -17,6 +19,7 @@
 │  VM 树：GamePlayViewModel ▸ SceneViewModel ▸ SceneObjectViewModel    │
 │        （EntityViewModel ▸ HealthBarViewModel / PlainSceneObjectVM） │
 │        ▸ CardDeckViewModel ▸ CardViewModel ▸ EntityActionViewModel   │
+│        GameStartSelectionViewModel ▸ GameStartOptionViewModel        │
 │  多态分发：DispatchManager / TypeDispatch<TSource, TResult>          │
 │  基础设施：ViewModelBase / PropertyChangeReactor / CollectionWrapper │
 └──────────────────────────────────┬───────────────────────────────────┘
@@ -39,7 +42,7 @@
 | 命名空间 | 职责 | 关键类型 |
 | --- | --- | --- |
 | `Common` | 基础设施、扫描器、日志、序列化 | `ObservableObject`、`IUpdatable`、`AttributedTypeScanner`、`Logging`、`SerializingOptions` |
-| `GamePlay` | 一局游戏的根、玩家状态、开局信息、随机器、附加逻辑 | `IGamePlay` / `CommonGamePlay`、`IPlayerState` / `CommonPlayerState`、`IGameStartInfo` / `GameStartInfo`、`GameRandoms`、`GamePlayAttachedLogicManager` |
+| `GamePlay` | 一局游戏的根、玩家状态、开局信息、随机器、附加逻辑 | `IGamePlay` / `CommonGamePlay`、`IPlayerState` / `CommonPlayerState`、`GameStartInfo`、`GameRandoms`、`GamePlayAttachedLogicManager` |
 | `Battle` | 战斗状态、双方阵营、遇敌触发与战斗结算 | `Battle`、`BattleAttachment`、`BattleSide`、`BattleEndReason`、`BattleEvent` 分支、`BattleSettlement`、`EnemyEncounterTriggerObject`、`EnemyGroupExpression` |
 | `Loot` | 掉落表与奖励定义 | `ILootTable` / `LootTable`、`CardChoiceLootTable`、`CompositeLootTable`、`IReward` / `CardChoiceReward` |
 | `Scenery` / `Scenery.Objects` | 场景与多态场景物件 | `IScene` / `CommonScene`、`ISceneObject` / `SceneObjectBase`、`PlayerTriggerObject`、`ISceneObjectExpression`、`SceneObjectPlacement` |
@@ -79,13 +82,13 @@ DrainDeferredActions()        ← FIFO 排干帧末延迟队列（含执行期�
 
 - **私有构造与工厂创建**：`CommonGamePlay` 构造函数为 `private`，提供两个标准入口：
   - `CommonGamePlay.Create(seed, pcEntity, level?, maxAP, apRegeneration)`；
-  - `CommonGamePlay.Create(seed, IGameStartInfo)`（从 `GameStartInfo.Registry` / TOML `/game_start` 根键 `"game_start"` 配置读取 `PlayerEntity`、`InitialLevel` 与按顺序不洗牌装填的 `StartingDeck`；含 `PlaceHolderGameStartInfo` 回退）。
+  - `CommonGamePlay.Create(seed, GameStartInfo)`（从 `sealed record GameStartInfo` 的 `GameStartInfo.Registry` / TOML `/game_start` 根键 `"game_start"` 配置读取 `PlayerEntity`、`InitialLevel` 与按顺序不洗牌装填的 `StartingDeck`；含 `GameStartInfo.Fallback` 回退）。
   装配顺序统一为：
   1. 构造 `GameRandoms(seed)`、`CommonScene()`、`CommonPlayerState(pcEntity, ...)`（`PlayerState` 在 `init` 时注入 `IGamePlay`）；
   2. 先调用 `GamePlayAttachedLogicManager.RegisterDiscovered(this)` 装配附加逻辑，确保附加逻辑能完整收到开局阶段事件；
   3. 调用 `SetLevel(...)` 生成并挂载关卡；
   4. 将 `pcEntity` 加入 `Scene`，并加入 `BattleSide.Ally`；
-  5. 若经 `IGameStartInfo` 开局，按配置顺序将 `StartingDeck` 逐张加入 `CardPile.Draw`（不洗牌）。
+  5. 若经 `GameStartInfo` 开局，按配置顺序将 `StartingDeck` 逐张加入 `CardPile.Draw`（不洗牌）。
 - **Scene / Level 依附与骨架耦合语义**：`CommonGamePlay` 持有显式 `_level` 后备字段（避免钩子触发惰性建关）。`Scene` setter 先调用 `_level?.NotifyBeforeSceneReplaced(old)`，再 `old?.Unattach()`、`value.Attach(this)`、发出属性变更通知，随后发布 `GamePlaySceneReplacedEvent`，最后调用 `_level?.NotifyAfterSceneReplaced(value)`。`CommonScene.AddObject` 先发布 `SceneObjectAddedToSceneEvent`，再调用 `gamePlay.Level.NotifySceneObjectAdded(obj)` 触发进房，保证全程无事件嵌套。`Attach` / `Unattach` / `Initialize` 及 `ILevel.Notify*` 均为 `protected internal`。
 - **弱表扩展子系统**：状态仅与某局 `IGamePlay` 绑定、无需多态替换的子系统（`Battle`、`BattleSettlement`、`CardDirector`、`DamageManager`）不再挂在接口属性上，而是用 `ConditionalWeakTable<IGamePlay, T>` 包装成 C# 14 `extension(IGamePlay)` 属性，按需懒创建。
 - **`GameRandoms`**：按 `RegKey` scope 懒创建/重置 `XorShiftStarGenerator`（[GameRandoms.cs](../BabelRushR.Core/GamePlay/GameRandoms.cs)）。作用域种子使用大端序 `seed` + UTF-16 `scope.FullName` 经 `XxHash64` 哈希得出，保证跨进程确定性（不使用 `HashCode.Combine`）。
@@ -244,7 +247,7 @@ KirisameY.EventBus.BaseEvent
 当集合需要按运行时类型把不同的 Core 对象翻译成不同的 VM（或把不同 VM 翻译成不同 View）时，使用 `DispatchManager`（[DispatchManager.cs](../BabelRushR.Mvvm/Infrastructure/DispatchManager.cs)）：
 
 - 静态容器类标注 `[DispatchContainer]`，内部用 `DispatchManager.Create<TSource, TResult>(...)` 声明静态 `TypeDispatch`。
-- `DispatchManager.Initialize()` 扫描容器类、触发静态构造并冻结所有分发表；必须在首次查询前调用一次（游戏运行时在 `TestGamePlay._Ready()`，测试期在 `Mvvm.Test/PresenterBootstrap.cs` 的 `[ModuleInitializer]`）。
+- `DispatchManager.Initialize()` 扫描容器类、触发静态构造并冻结所有分发表；必须在首次查询前调用一次（游戏运行时由 `BabelRushSceneTree` 在内容包加载完成后于主线程调用，测试期在 `Mvvm.Test/PresenterBootstrap.cs` 的 `[ModuleInitializer]`）。
 - `TypeDispatch` 冻结时按 `Type.IsAssignableFrom` 偏序做拓扑排序（同层按程序集名与类型全名稳定排序）；查询时反向找最具体的匹配项并按运行时类型缓存，遇到不可比的多重匹配时记 ZLogger 警告并取后者。
 
 ### 3. VM 树归属关系
@@ -260,7 +263,15 @@ GamePlayViewModel（不拥有 IGamePlay）
  └── CardDeck (CardDeckViewModel)
       └── HandPile: IReadOnlyNotifiableList<CardViewModel>
            └── Actions: IReadOnlyNotifiableList<EntityActionViewModel>
+
+GameStartSelectionViewModel（菜单期开局角色选择，不拥有 IGamePlay）
+ └── Options: IReadOnlyList<GameStartOptionViewModel>  ← 按 ID 稳定排序，解析 MaxHP 与聚合起始牌组
 ```
+
+### 4. 开局选择 VM
+
+- `GameStartOptionViewModel`（[GameStartOptionViewModel.cs](../BabelRushR.Mvvm/ViewModels/GameStartOptionViewModel.cs)）封装单个 `GameStartInfo`，一次性解析 `MaxHP`（优先直接读取 `DelayedRecordEntityType` / `RecordEntityType`，其余类型回退创建临时实体查询）并按首次出现顺序聚合 `StartingDeck`（忽略 `Count <= 0` 的条目并计算 `TotalCardCount`）。
+- `GameStartSelectionViewModel`（[GameStartSelectionViewModel.cs](../BabelRushR.Mvvm/ViewModels/GameStartSelectionViewModel.cs)）持有 `Options`、`SelectedOption`（有选项时默认选第 1 项）、`CanStart` 与 `SeedText`；`TryResolveStartRequest` 在留空时使用随机种子工厂，纯数字按 `ulong` 解析，其余文本经 `XxHash64` 稳定哈希为跨进程确定性种子。
 
 ---
 
@@ -293,15 +304,23 @@ GamePlayViewModel（不拥有 IGamePlay）
   - 拖过场景里的 `PlayThreshold`（`Marker2D`）后松手（且非焦点丢失/数据替换触发的取消），触发 `CardPlayRequested` 事件，经 `DataBinding.Binder.BindEvent` 转发给 `CardDeckViewModel.TryPlayCard(card)`；
   - 若打出未成功（如 AP 不足）或未过线松手，牌进入 `_returning` 状态飞回 `HandBasePosition`（飞行期间指针事件不改悬停），落位后由 `CardUnderPointer()` 按绘制从后往前命中并调用 `GetViewport().UpdateMouseCursorState()` 同步悬停。
 
-### 4. 内容包资产与本地化加载
+### 4. 启动引导、主界面与内容包资产
 
+- **自定义主循环启动引导（`BabelRushSceneTree`）**（[BabelRushSceneTree.cs](../BabelRush/Bootstrap/BabelRushSceneTree.cs)、[ContentsInfo.cs](../BabelRush/Bootstrap/ContentsInfo.cs)）：
+  - `project.godot` 设置 `run/main_loop_type="BabelRushSceneTree"`，标注 `[GlobalClass]`，使主场景和任意单独启动的测试场景（如 `TestGamePlay.tscn` / `TestCard.tscn`）无需各自重复初始化。
+  - Godot 在 `SceneTree._Initialize()` 之前已完成启动场景实例化并挂到 `Root`，但尚未触发 `_EnterTree()` / `_Ready()`。`_Initialize()` 会先将 `CurrentScene` 摘下暂存（若加载途中关窗则在 `_Finalize()` 手动 `Free()`），挂上 `LoadingUI`（[LoadingUI.cs](../BabelRush/GUI/Bootstrap/LoadingUI.cs)）并在后台线程执行 `ContentsLoaderManager.LoadPacksAsync(...)`（通过 `DirectProgress` + `Volatile` 写入最新进度快照供主线程 `_Process` 轮询）。
+  - 后台加载完成后，在主线程调用 `DispatchManager.Initialize()`（确保内容包 DLL 内的 `[DispatchContainer]` 已加载），卸载 `LoadingUI` 并将暂存的启动场景挂回 `Root` 并设回 `CurrentScene`。
+- **内置 `core` 内容包**：`Contents/core/` 纳入主仓库版控，承载 UI 通用本地化文本（`core:ui.*`）；其它内容包（如 `babelrush`）通过 `load_after = ["core"]` 保证在 `core` 之后加载。
+- **主入口场景与页面切换（`Main`）**（[Main.cs](../BabelRush/Main.cs)）：
+  - `project.godot` 设 `run/main_scene="res://Main.tscn"`，统一管理 `MainMenuUI`（[MainMenuUI.cs](../BabelRush/GUI/Menu/MainMenuUI.cs)）⇄ `CharacterSelectUI`（[CharacterSelectUI.cs](../BabelRush/GUI/Menu/CharacterSelectUI.cs)）→ `GamePlayUI`（[GamePlayUI.cs](../BabelRush/GUI/GamePlayUI.cs)）切换；`GamePlayUI` 通过 `ShowReturnToMenu` 控制右上角返回按钮显隐（默认隐藏，不影响 `TestGamePlay.tscn`）。
+  - 离开选角或一局游戏（及 `_ExitTree()`）时严格按 **`UI.ViewModel = null` 并 `RemoveChild`/`QueueFree` → `VM.Dispose()` → `CommonGamePlay.Dispose()`** 顺序回收。
 - `PckDataLoader`（`[AutoContentsLoader("/assets.pck")]`）：因 Godot `ProjectSettings.LoadResourcePack` 不支持直接从内存流加载，会先将流写入 Godot 临时文件再挂载。
 - `I18nDataLoader`（`[AutoContentsLoader("/local")]`）：按 locale 子目录扫描 `translations/*.toml`（经 `TranslationLoader` 拍平后以 `<pack>:<key>` 注入 `TranslationServer`）与 `redirections/*.toml`（经 `L10nAssetRedirectionLoader` 写入 `AssetLoader` 重定向表）。
 - `AssetLoader.Load<T>(path, key, extension, fallback)`：统一查找 `res://@assets/{NameSpace}/{path}/{Key}.{extension}`，并在查找前应用当前 `TranslationServer.GetLocale()` 的重定向。
 
 ### 5. 开发期测试场景
 
-- `BabelRush/Test/TestGamePlay.tscn`：在 `_Ready()` 中加载 `Contents/`、调用 `DispatchManager.Initialize()`、创建含玩家与一个挂有演示 `ActionGraphBehaviorType` 的在场敌人的 `CommonGamePlay`、绑定 `GamePlayUI`，并提供按 `RegKey` 加牌与清空手牌测试按钮。
+- `BabelRush/Test/TestGamePlay.tscn`：依赖 `BabelRushSceneTree` 前置完成内容包加载与 `DispatchManager.Initialize()`；在 `_Ready()` 中创建含玩家与一个挂有演示 `ActionGraphBehaviorType` 的在场敌人的 `CommonGamePlay`、绑定 `GamePlayUI`，并提供按 `RegKey` 加牌与清空手牌测试按钮。
 - `BabelRush/Test/TestCard.tscn`：独立调参验证 `CardUI` 与 `CardActionUI` 的试验场。
 
 ---

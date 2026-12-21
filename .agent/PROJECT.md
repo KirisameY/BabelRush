@@ -48,16 +48,18 @@ BabelRushRecast/
 ├── global.json                     # 钉住 .NET SDK 10.0.100（latestFeature）
 ├── WorkPlan.md                     # 作者手写的路线图与勾选清单
 ├── Contents/                       # 游戏内置内容包目录
-│   └── babelrush/                  # pack.toml、data/cards/cards.toml、local/<locale>/translations/*.toml
+│   ├── core/                       # 纳入主仓库版控的内置核心包（UI 本地化文本）
+│   └── babelrush/                  # 外部内容包目录（pack.toml、data/、local/，主仓库忽略）
 ├── BabelRushR.Core/                # 【纯逻辑】无引擎依赖，全部可单测（InternalsVisibleTo -> Core.Test）
 ├── BabelRushR.Mvvm/                # 【适配层】Core -> ViewModel 翻译与多态分发，无引擎依赖
 ├── BabelRush/                      # 【表现层】Godot 工程（csproj 名为 BabelRushR.csproj）
 │   ├── project.godot
+│   ├── Main.tscn / Main.cs         # 顶层入口场景，负责主菜单 / 选角 / 局内切换与单局生命周期
 │   ├── @assets/                    # Godot 资产目录
 │   ├── Assets/                     # 内容包资产与本地化加载器（Pck / I18n / Translation / Redirect）
 │   ├── Binding/DataBinding.cs      # 全局 Binder 单例
-│   ├── Bootstrap/ContentsInfo.cs   # 开发/导出环境内容包路径配置
-│   ├── GUI/                        # 场景节点脚本 + .tscn（GamePlayUI / SceneUI / EntityUI / CardUI / HandCardsUI）
+│   ├── Bootstrap/                  # 自定义主循环 BabelRushSceneTree 与内容包路径配置 ContentsInfo
+│   ├── GUI/                        # 场景节点脚本 + .tscn（Bootstrap / Menu / GamePlayUI / SceneUI / EntityUI / CardUI / HandCardsUI）
 │   └── Test/                       # 开发期测试场景与脚本（Release / ExportRelease 导出时被排除）
 ├── BabelRushR.Core.Test/           # Core 单元测试（xunit.v3 4.0.2）
 └── BabelRushR.Mvvm.Test/           # Mvvm 单元测试（xunit.v3 4.0.2）
@@ -82,7 +84,7 @@ BabelRush (Godot)  ──►  BabelRushR.Mvvm  ──►  BabelRushR.Core
 | 项目 | 框架与运行方式 | 当前用例数 | 断言重点 |
 | --- | --- | --- | --- |
 | `BabelRushR.Core.Test` | `xunit.v3` `4.0.2`（MTP exe，直接运行） | 307 | 领域行为、数值边界、事件发布时机、内容包加载与随机确定性 |
-| `BabelRushR.Mvvm.Test` | `xunit.v3` `4.0.2`（MTP exe，直接运行） | 75 | 属性转发、集合翻译、`TypeDispatch` / `DispatchManager`、释放与生命周期 |
+| `BabelRushR.Mvvm.Test` | `xunit.v3` `4.0.2`（MTP exe，直接运行） | 81 | 属性转发、集合翻译、开局角色选择、`TypeDispatch` / `DispatchManager`、释放与生命周期 |
 
 具体构建与运行方式见 [WORKFLOW.md](WORKFLOW.md)。
 

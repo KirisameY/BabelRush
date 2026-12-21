@@ -26,8 +26,10 @@
     - [x] 卡牌标签（Tags）与卡池（explicit / filter / merged）
   - [ ] 遗物 & 奖励表
     - [x] 掉落表与战斗结算骨架
-  - [x] 开局信息（IGameStartInfo / game_start 注册表）
+  - [x] 开局信息（GameStartInfo / game_start 注册表）
   - [x] 帧末延迟队列、场景/房间骨架解嵌套与伤害致死时序修正
+  - [x] 自定义 SceneTree 启动引导（BabelRushSceneTree）与加载进度界面
+  - [x] 主界面、开局角色选择界面与进退局闭环（Main.tscn / MainMenuUI / CharacterSelectUI）
 - [ ] 其它基础游戏 UI
   - [ ] 牌堆/牌组视图界面
   - [ ] AP 视图

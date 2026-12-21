@@ -54,12 +54,21 @@ dotnet build .\BabelRushR.sln
 当改动涉及表现层（`BabelRush/`）、手牌交互或内容包实机加载时，直接启动 Godot 对应测试场景（若需连接桌面窗口或图形驱动，绕过沙箱启动）：
 
 ```powershell
+# 游戏主入口（Main.tscn，经 BabelRushSceneTree 自动完成内容包加载）
+& 'C:\Godot 4\4.7\Godot_v4.7.2-stable_mono_win64.exe' --path .\BabelRush
+
 # 游戏主测试场景
 & 'C:\Godot 4\4.7\Godot_v4.7.2-stable_mono_win64.exe' --path .\BabelRush res://Test/TestGamePlay.tscn
 
 # 卡牌试验场景
 & 'C:\Godot 4\4.7\Godot_v4.7.2-stable_mono_win64.exe' --path .\BabelRush res://Test/TestCard.tscn
 ```
+
+> 新增或重命名标注 `[GlobalClass]` 的 C# 脚本（如 `BabelRushSceneTree`）后，须先编译方案再执行一次无头导入刷新 `.godot/global_script_class_cache.cfg`（或用编辑器打开项目），否则 Godot 启动时会提示找不到类型：
+>
+> ```powershell
+> & 'C:\Godot 4\4.7\Godot_v4.7.2-stable_mono_win64_console.exe' --headless --import --path .\BabelRush
+> ```
 
 ---
 
