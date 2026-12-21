@@ -42,7 +42,7 @@
 | 命名空间 | 职责 | 关键类型 |
 | --- | --- | --- |
 | `Common` | 基础设施、扫描器、日志、序列化 | `ObservableObject`、`IUpdatable`、`AttributedTypeScanner`、`Logging`、`SerializingOptions` |
-| `GamePlay` | 一局游戏的根、玩家状态、开局信息、随机器、附加逻辑 | `IGamePlay` / `CommonGamePlay`、`IPlayerState` / `CommonPlayerState`、`GameStartInfo`、`GameRandoms`、`GamePlayAttachedLogicManager` |
+| `GamePlay` | 一局游戏的根、玩家状态、开局信息、随机器、附加逻辑 | `IGamePlay` / `CommonGamePlay`、`IPlayerState` / `CommonPlayerState`、`GameStartInfo` / `GameStartInfos`、`GameRandoms`、`GamePlayAttachedLogicManager` |
 | `Battle` | 战斗状态、双方阵营、遇敌触发与战斗结算 | `Battle`、`BattleAttachment`、`BattleSide`、`BattleEndReason`、`BattleEvent` 分支、`BattleSettlement`、`EnemyEncounterTriggerObject`、`EnemyGroupExpression` |
 | `Loot` | 掉落表与奖励定义 | `ILootTable` / `LootTable`、`CardChoiceLootTable`、`CompositeLootTable`、`IReward` / `CardChoiceReward` |
 | `Scenery` / `Scenery.Objects` | 场景与多态场景物件 | `IScene` / `CommonScene`、`ISceneObject` / `SceneObjectBase`、`PlayerTriggerObject`、`ISceneObjectExpression`、`SceneObjectPlacement` |
@@ -82,7 +82,7 @@ DrainDeferredActions()        ← FIFO 排干帧末延迟队列（含执行期�
 
 - **私有构造与工厂创建**：`CommonGamePlay` 构造函数为 `private`，提供两个标准入口：
   - `CommonGamePlay.Create(seed, pcEntity, level?, maxAP, apRegeneration)`；
-  - `CommonGamePlay.Create(seed, GameStartInfo)`（从 `sealed record GameStartInfo` 的 `GameStartInfo.Registry` / TOML `/game_start` 根键 `"game_start"` 配置读取 `PlayerEntity`、`InitialLevel` 与按顺序不洗牌装填的 `StartingDeck`；含 `GameStartInfo.Fallback` 回退）。
+  - `CommonGamePlay.Create(seed, GameStartInfo)`（从 `GameStartInfos.Registry` / TOML `/game_start` 根键 `"game_start"` 配置读取 `PlayerEntity`、`InitialLevel` 与按顺序不洗牌装填的 `StartingDeck`；含 `GameStartInfos.Fallback` 回退）。
   装配顺序统一为：
   1. 构造 `GameRandoms(seed)`、`CommonScene()`、`CommonPlayerState(pcEntity, ...)`（`PlayerState` 在 `init` 时注入 `IGamePlay`）；
   2. 先调用 `GamePlayAttachedLogicManager.RegisterDiscovered(this)` 装配附加逻辑，确保附加逻辑能完整收到开局阶段事件；
@@ -229,7 +229,7 @@ KirisameY.EventBus.BaseEvent
   6. 扫描 `[AutoContentsLoader]` 自动实例化并注册加载器，同时调用 `SerializingOptions.CollectOptions()`；
   7. 按顺序对每个包匹配已注册路径执行 `loader.Load(packId, entry)`；
   8. `finally` 统一释放所有包文件系统并按引用去重释放 `IDisposable` 加载器。
-- **数据注册表（`DataRegistrationManager`）**：内置 `[AutoContentsLoader("/data")]` 的 `DataLoader` 在创建时复用 `AttributedTypeScanner` 扫描 `[DataRegisterInitialize]` 并通过 `RuntimeHelpers.RunClassConstructor` 触发所有静态注册表初始化（当前含 `CardType`、`CardPool`、`LootTable`、`GameStartInfo`、`EntityType`、`EntityBehaviorType`、`EntityActionType`、`RoomDefinition`、`LevelDefinition`），在 `DataLoader.Dispose()` 时触发 `RegisterDone` 冻结注册表。
+- **数据注册表（`DataRegistrationManager`）**：内置 `[AutoContentsLoader("/data")]` 的 `DataLoader` 在创建时复用 `AttributedTypeScanner` 扫描 `[DataRegisterInitialize]` 并通过 `RuntimeHelpers.RunClassConstructor` 触发所有静态注册表初始化（当前含 `CardType`、`CardPool`、`LootTable`、`GameStartInfos`、`EntityType`、`EntityBehaviorType`、`EntityActionType`、`RoomDefinition`、`LevelDefinition`），在 `DataLoader.Dispose()` 时触发 `RegisterDone` 冻结注册表。
 - **TOML 反序列化配置收集（`SerializingOptions.CollectOptions()`）**：一次性扫描 `[TomlBaseType<TBase>("disc")]`、`[TomlConverterFor]` / `ICollectableConverter<TSelf>`（后者优先）、`[TomlTypeInfo]` + `ICollectableTypeInfo<TSelf>`。扫描复用 `AttributedTypeScanner`（只扫 Core 及直接引用 Core 的非动态程序集，按程序集名 → 类型全名稳定排序）。
 
 ---
@@ -270,8 +270,8 @@ GameStartSelectionViewModel（菜单期开局角色选择，不拥有 IGamePlay�
 
 ### 4. 开局选择 VM
 
-- `GameStartOptionViewModel`（[GameStartOptionViewModel.cs](../BabelRushR.Mvvm/ViewModels/GameStartOptionViewModel.cs)）封装单个 `GameStartInfo`，一次性解析 `MaxHP`（优先直接读取 `DelayedRecordEntityType` / `RecordEntityType`，其余类型回退创建临时实体查询）并按首次出现顺序聚合 `StartingDeck`（忽略 `Count <= 0` 的条目并计算 `TotalCardCount`）。
-- `GameStartSelectionViewModel`（[GameStartSelectionViewModel.cs](../BabelRushR.Mvvm/ViewModels/GameStartSelectionViewModel.cs)）持有 `Options`、`SelectedOption`（有选项时默认选第 1 项）、`CanStart` 与 `SeedText`；`TryResolveStartRequest` 在留空时使用随机种子工厂，纯数字按 `ulong` 解析，其余文本经 `XxHash64` 稳定哈希为跨进程确定性种子。
+- `GameStartOptionViewModel`（[GameStartOptionViewModel.cs](../BabelRushR.Mvvm/ViewModels/GameStartOptionViewModel.cs)）继承 `ViewModelBase`，封装单个 `GameStartInfo`，暴露 `IsSelected`、`Select()` 与 `IReadOnlyNotifiableList<StartingDeckEntryViewModel>` 类型的 `StartingDeck`；构造时一次性解析 `MaxHP`（优先直接读取 `DelayedRecordEntityType` / `RecordEntityType`，其余类型回退创建临时实体查询）并按首次出现顺序聚合起始牌组（忽略 `Count <= 0` 的条目并计算 `TotalCardCount`）。
+- `GameStartSelectionViewModel`（[GameStartSelectionViewModel.cs](../BabelRushR.Mvvm/ViewModels/GameStartSelectionViewModel.cs)）持有 `IReadOnlyNotifiableList<GameStartOptionViewModel>` 类型的 `Options`、`SelectedOption`（有选项时默认选第 1 项并同步维护选项 `IsSelected`）、`CanStart`、`SeedText` 与 `SetSeedText(...)`；`TryResolveStartRequest` 在留空时使用随机种子工厂，纯数字按 `ulong` 解析，其余文本经 `XxHash64` 稳定哈希为跨进程确定性种子。
 
 ---
 
@@ -279,7 +279,7 @@ GameStartSelectionViewModel（菜单期开局角色选择，不拥有 IGamePlay�
 
 ### 1. 绑定基础与节点三段式
 
-- **`DataBinding.Binder`**：全局单例，注册了 `NotifiableCollectionSourceEndpointResolver` 以支持可通知集合。
+- **`DataBinding.Binder`**：全局单例，注册了 `NotifiableCollectionSourceEndpointResolver` 以支持可通知集合，并注册了 `ContainerCollectionTargetEndpointResolver`（[ContainerCollectionTargetEndpointResolver.cs](../BabelRush/Binding/ContainerCollectionTargetEndpointResolver.cs)）以支持将 `Node` 集合直接绑定到任意 Godot `Container`（配合 [CollectionBindingExtensions.cs](../BabelRush/Binding/CollectionBindingExtensions.cs) 在源与目标元素类型不同时经转换器同步增删改移并在 `Dispose` 时自动清理节点）。
 - **节点生命周期模板**：UI 节点脚本构造函数一律 `private`，对外暴露 `static New()` 从 `PackedScene` 实例化；`ViewModel` setter 中根据 `IsInsideTree()` 决定 `Rebind()` 或 `Unbind()`；`_EnterTree()` 调 `Rebind()`、`_ExitTree()` 调 `Unbind()`；`Rebind()` 第一行必须先 `Unbind()` 保证幂等。
 - **两类集合观察者**：无序集合（如 `SceneUI`）实现 `ISimpleCollectionObserver<T>`；保序列表（如 `CardActionsUI`、`HandCardsUI`）实现 `ISimpleListObserver<T>`。`BindCollection` 在构造绑定时会先做一次 `Clear` + 全量 `Add`。
 
@@ -312,8 +312,8 @@ GameStartSelectionViewModel（菜单期开局角色选择，不拥有 IGamePlay�
   - 后台加载完成后，在主线程调用 `DispatchManager.Initialize()`（确保内容包 DLL 内的 `[DispatchContainer]` 已加载），卸载 `LoadingUI` 并将暂存的启动场景挂回 `Root` 并设回 `CurrentScene`。
 - **内置 `core` 内容包**：`Contents/core/` 纳入主仓库版控，承载 UI 通用本地化文本（`core:ui.*`）；其它内容包（如 `babelrush`）通过 `load_after = ["core"]` 保证在 `core` 之后加载。
 - **主入口场景与页面切换（`Main`）**（[Main.cs](../BabelRush/Main.cs)）：
-  - `project.godot` 设 `run/main_scene="res://Main.tscn"`，统一管理 `MainMenuUI`（[MainMenuUI.cs](../BabelRush/GUI/Menu/MainMenuUI.cs)）⇄ `CharacterSelectUI`（[CharacterSelectUI.cs](../BabelRush/GUI/Menu/CharacterSelectUI.cs)）→ `GamePlayUI`（[GamePlayUI.cs](../BabelRush/GUI/GamePlayUI.cs)）切换；`GamePlayUI` 通过 `ShowReturnToMenu` 控制右上角返回按钮显隐（默认隐藏，不影响 `TestGamePlay.tscn`）。
-  - 离开选角或一局游戏（及 `_ExitTree()`）时严格按 **`UI.ViewModel = null` 并 `RemoveChild`/`QueueFree` → `VM.Dispose()` → `CommonGamePlay.Dispose()`** 顺序回收。
+  - `project.godot` 设 `run/main_scene="res://Main.tscn"`，统一管理 `MainMenuUI`（[MainMenuUI.cs](../BabelRush/GUI/Menu/MainMenuUI.cs)）⇄ `CharacterSelectUI`（[CharacterSelectUI.cs](../BabelRush/GUI/Menu/CharacterSelectUI.cs)，子组件为 [CharacterOptionButtonUI.cs](../BabelRush/GUI/Menu/Components/CharacterOptionButtonUI.cs) 与 [CharacterDetailUI.cs](../BabelRush/GUI/Menu/Components/CharacterDetailUI.cs)）→ `GamePlayUI`（[GamePlayUI.cs](../BabelRush/GUI/GamePlayUI.cs)）切换；全部视图事件与 Godot 信号均经 `DataBinding.Binder.BindEvent` 绑定。`GamePlayUI` 通过 `ShowReturnToMenu` 控制右上角返回按钮显隐（默认隐藏，不影响 `TestGamePlay.tscn`）。
+  - 离开选角或一局游戏（及 `_ExitTree()`）时严格按 **解除 `_viewBinds` → `UI.ViewModel = null` 并 `RemoveChild`/`QueueFree` → `VM.Dispose()` → `CommonGamePlay.Dispose()`** 顺序回收。
 - `PckDataLoader`（`[AutoContentsLoader("/assets.pck")]`）：因 Godot `ProjectSettings.LoadResourcePack` 不支持直接从内存流加载，会先将流写入 Godot 临时文件再挂载。
 - `I18nDataLoader`（`[AutoContentsLoader("/local")]`）：按 locale 子目录扫描 `translations/*.toml`（经 `TranslationLoader` 拍平后以 `<pack>:<key>` 注入 `TranslationServer`）与 `redirections/*.toml`（经 `L10nAssetRedirectionLoader` 写入 `AssetLoader` 重定向表）。
 - `AssetLoader.Load<T>(path, key, extension, fallback)`：统一查找 `res://@assets/{NameSpace}/{path}/{Key}.{extension}`，并在查找前应用当前 `TranslationServer.GetLocale()` 的重定向。

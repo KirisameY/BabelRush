@@ -100,6 +100,9 @@ public class CommonEntityHealth(int maxHP) : ObservableObject, IEntityHealth
 - `ViewModel` setter 固定走 `if (IsInsideTree()) Rebind(); else Unbind();`。
 - `_EnterTree()` → `Rebind()`，`_ExitTree()` → `Unbind()`；`Rebind()` 第一行永远先调 `Unbind()` 保证幂等。
 - 摘除并销毁子节点使用 `RemoveChild(node)` + `node.QueueFree()`，让节点自身 `_ExitTree()` 负责解绑。
+- **统一走 `DataBinding.Binder`**：所有属性、集合与事件绑定（包括 Godot 信号与视图 C# 事件）统一通过 `DataBinding.Binder` 建立并交由 `_binds` 在 `Unbind()` 中释放；禁止在节点脚本里手写 `+=` 订阅或手动遍历同步容器子节点。
+- **集合绑定到 `Container`**：依赖已注册的 `ContainerCollectionTargetEndpointResolver` 与 `CollectionBindingExtensions.BindCollection(..., converter)`，只提供 VM → 节点转换器，不手写节点映射字典或 `Clear`/`AddChild` 同步代码。
+- **本地化不写冗余回退**：除内容包加载完成前就显示的启动加载界面（`LoadingUI`）外，GUI 场景不写翻译回退逻辑；静态文案直接把翻译键写在 `.tscn` 控件上交由 Godot 自动翻译，带格式参数的动态文案直接调用 `TranslationServer.Translate(...)`。
 
 ---
 

@@ -57,7 +57,7 @@ BabelRushRecast/
 │   ├── Main.tscn / Main.cs         # 顶层入口场景，负责主菜单 / 选角 / 局内切换与单局生命周期
 │   ├── @assets/                    # Godot 资产目录
 │   ├── Assets/                     # 内容包资产与本地化加载器（Pck / I18n / Translation / Redirect）
-│   ├── Binding/DataBinding.cs      # 全局 Binder 单例
+│   ├── Binding/                    # 全局 DataBinding.Binder、Container 目标解析器与集合转换绑定扩展
 │   ├── Bootstrap/                  # 自定义主循环 BabelRushSceneTree 与内容包路径配置 ContentsInfo
 │   ├── GUI/                        # 场景节点脚本 + .tscn（Bootstrap / Menu / GamePlayUI / SceneUI / EntityUI / CardUI / HandCardsUI）
 │   └── Test/                       # 开发期测试场景与脚本（Release / ExportRelease 导出时被排除）
