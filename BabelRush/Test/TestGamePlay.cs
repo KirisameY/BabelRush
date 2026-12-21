@@ -26,6 +26,7 @@ namespace BabelRushR.Game.Test;
 /// </remarks>
 public partial class TestGamePlay : Node
 {
+    private GamePlayUI? _gamePlayUI;
     private GamePlayViewModel? _viewModel;
     private CommonGamePlay? _gamePlay;
 
@@ -37,8 +38,9 @@ public partial class TestGamePlay : Node
     {
         _gamePlay = CommonGamePlay.Create((ulong)Random.Shared.NextInt64(), new TestEntity(maxHP: 30));
 
-        _viewModel                                  = new GamePlayViewModel(_gamePlay);
-        GetNode<GamePlayUI>("GamePlayUI").ViewModel = _viewModel;
+        _viewModel             = new GamePlayViewModel(_gamePlay);
+        _gamePlayUI            = GetNode<GamePlayUI>("GamePlayUI");
+        _gamePlayUI.ViewModel  = _viewModel;
 
         AddCardButton.Pressed   += AddCard;
         ClearHandButton.Pressed += ClearHand;
@@ -64,8 +66,11 @@ public partial class TestGamePlay : Node
         _gamePlay.Battle.TryJoinBattle(enemy, BattleSide.Enemy);
     }
 
+    public override void _Process(double delta) => _viewModel?.Update(delta);
+
     public override void _ExitTree()
     {
+        if (_gamePlayUI is not null) _gamePlayUI.ViewModel = null;
         _viewModel?.Dispose();
         _gamePlay?.Dispose();
     }

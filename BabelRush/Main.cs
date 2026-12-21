@@ -1,13 +1,13 @@
-using System;
 using System.Collections.Generic;
 
-using BabelRushR.Core.GamePlay;
+using BabelRushR.Core.App;
 using BabelRushR.Game.Binding;
 using BabelRushR.Game.GUI;
-using BabelRushR.Game.GUI.Menu;
 using BabelRushR.Mvvm.ViewModels;
 
 using Godot;
+
+using JetBrains.Annotations;
 
 using KirisameY.BindingBridge;
 
@@ -15,88 +15,63 @@ namespace BabelRushR.Game;
 
 public partial class Main : Node
 {
-    private readonly List<IBindHandle> _viewBinds = [];
+    private readonly List<IBindHandle> _binds = [];
+    private CommonApp? _app;
+    private AppViewModel? _appViewModel;
     private Node? _currentView;
-    private GameStartSelectionViewModel? _selectionViewModel;
-    private GamePlayViewModel? _gamePlayViewModel;
-    private CommonGamePlay? _gamePlay;
 
-    public override void _Ready() => ShowMainMenu();
-
-    public override void _ExitTree() => ClearActiveState();
-
-    private void ShowMainMenu()
+    private IScreenViewModel? CurrentScreen
     {
-        ClearActiveState();
+        get;
+        [UsedImplicitly] set
+        {
+            if (ReferenceEquals(field, value)) return;
+            field = value;
+            MountScreen(value);
+        }
+    }
 
-        var menu = MainMenuUI.New();
-        _viewBinds.AddRange(
-            DataBinding.Binder.BindEvent(menu, nameof(MainMenuUI.StartGameRequested), this, self => (Action)self.ShowCharacterSelect),
-            DataBinding.Binder.BindEvent(menu, nameof(MainMenuUI.QuitRequested), this, self => (Action)self.QuitGame)
+    public override void _Ready()
+    {
+        _app          = new CommonApp();
+        _appViewModel = new AppViewModel(_app, onQuit: () => GetTree().Quit());
+        _binds.Add(
+            DataBinding.Binder.BindPropertyOneWay(
+                _appViewModel, vm => vm.CurrentScreen, this, ui => ui.CurrentScreen
+            )
         );
-        MountView(menu);
     }
 
-    private void ShowCharacterSelect()
-    {
-        ClearActiveState();
+    public override void _Process(double delta) => _appViewModel?.Update(delta);
 
-        _selectionViewModel = new GameStartSelectionViewModel(GameStartInfos.Registry.Values);
-        var select = CharacterSelectUI.New();
-        select.ViewModel = _selectionViewModel;
-        _viewBinds.AddRange(
-            DataBinding.Binder.BindEvent(select, nameof(CharacterSelectUI.BackRequested), this, self => (Action)self.ShowMainMenu),
-            DataBinding.Binder.BindEvent(select, nameof(CharacterSelectUI.StartRunRequested), this, self => (Action<GameStartInfo, ulong>)self.StartRun)
-        );
-        MountView(select);
+    public override void _ExitTree()
+    {
+        // 严格按解除绑定 → 卸载视图触发节点 Unbind → AppViewModel Dispose → CommonApp Dispose 顺序回收。
+        _binds.ForEach(b => b.Dispose());
+        _binds.Clear();
+
+        CurrentScreen = null;
+
+        _appViewModel?.Dispose();
+        _appViewModel = null;
+
+        _app?.Dispose();
+        _app = null;
     }
 
-    private void StartRun(GameStartInfo startInfo, ulong seed)
+    private void MountScreen(IScreenViewModel? screen)
     {
-        ClearActiveState();
-
-        _gamePlay          = CommonGamePlay.Create(seed, startInfo);
-        _gamePlayViewModel = new GamePlayViewModel(_gamePlay);
-
-        var ui = GamePlayUI.New();
-        ui.ShowReturnToMenu = true;
-        ui.ViewModel        = _gamePlayViewModel;
-        _viewBinds.Add(
-            DataBinding.Binder.BindEvent(ui, nameof(GamePlayUI.ReturnToMenuRequested), this, self => (Action)self.ShowMainMenu)
-        );
-        MountView(ui);
-    }
-
-    private void QuitGame() => GetTree().Quit();
-
-    private void MountView(Node view)
-    {
-        _currentView = view;
-        AddChild(view);
-    }
-
-    private void ClearActiveState()
-    {
-        // 严格按解除事件绑定 → UI 解绑移除 → VM Dispose → GamePlay Dispose 的顺序回收。
-        _viewBinds.ForEach(b => b.Dispose());
-        _viewBinds.Clear();
-
-        if (_currentView is { } view)
+        if (_currentView is { } oldView)
         {
             _currentView = null;
-            if (view is GamePlayUI gamePlayUI) gamePlayUI.ViewModel = null;
-            else if (view is CharacterSelectUI selectUI) selectUI.ViewModel = null;
-            RemoveChild(view);
-            view.QueueFree();
+            RemoveChild(oldView);
+            oldView.QueueFree();
         }
 
-        _selectionViewModel?.Dispose();
-        _selectionViewModel = null;
+        if (screen is null) return;
 
-        _gamePlayViewModel?.Dispose();
-        _gamePlayViewModel = null;
-
-        _gamePlay?.Dispose();
-        _gamePlay = null;
+        var nextView = ScreenViews.Dispatch.Create(screen);
+        _currentView = nextView;
+        AddChild(nextView);
     }
 }

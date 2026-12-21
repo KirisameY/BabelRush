@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 
-using BabelRushR.Core.GamePlay;
 using BabelRushR.Game.Binding;
 using BabelRushR.Game.GUI.Menu.Components;
 using BabelRushR.Mvvm.ViewModels;
@@ -24,9 +23,6 @@ public partial class CharacterSelectUI : Control
 
     private static PackedScene Scene => field ??= GD.Load<PackedScene>("res://GUI/Menu/CharacterSelectUI.tscn");
     public static CharacterSelectUI New() => Scene.Instantiate<CharacterSelectUI>();
-
-    public event Action? BackRequested;
-    public event Action<GameStartInfo, ulong>? StartRunRequested;
 
     public override void _EnterTree() => Rebind();
 
@@ -68,11 +64,6 @@ public partial class CharacterSelectUI : Control
     {
         Unbind();
 
-        _binds.AddRange(
-            Binder.BindEvent(BackButton, nameof(Button.Pressed), this, ui => (Action)ui.OnBackPressed),
-            Binder.BindEvent(StartButton, nameof(Button.Pressed), this, ui => (Action)ui.OnStartPressed)
-        );
-
         if (ViewModel is not { } viewModel)
         {
             DetailUI.ViewModel   = null;
@@ -84,6 +75,8 @@ public partial class CharacterSelectUI : Control
         SeedInput.Text     = viewModel.SeedText;
 
         _binds.AddRange(
+            Binder.BindEvent(BackButton, nameof(Button.Pressed), viewModel, vm => (Action)vm.Back),
+            Binder.BindEvent(StartButton, nameof(Button.Pressed), viewModel, vm => (Action)vm.Start),
             Binder.BindCollection(viewModel.Options, OptionList, CreateOptionButton),
             Binder.BindPropertyOneWay(viewModel, vm => vm.SelectedOption, this, ui => ui.DetailUI.ViewModel),
             Binder.BindPropertyOneWay(viewModel, vm => vm.CanStart, this, ui => ui.StartButton.Disabled, canStart => !canStart),
@@ -110,15 +103,6 @@ public partial class CharacterSelectUI : Control
         button.ButtonGroup = _optionButtonGroup;
         button.ViewModel   = option;
         return button;
-    }
-
-    private void OnBackPressed() => BackRequested?.Invoke();
-
-    private void OnStartPressed()
-    {
-        if (ViewModel is not { } viewModel) return;
-        if (viewModel.TryResolveStartRequest(out var startInfo, out var seed))
-            StartRunRequested?.Invoke(startInfo, seed);
     }
 
     #endregion

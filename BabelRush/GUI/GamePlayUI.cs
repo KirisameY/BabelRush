@@ -19,13 +19,9 @@ public partial class GamePlayUI : Node
     private static PackedScene Scene => field ??= GD.Load<PackedScene>("res://GUI/GamePlayUI.tscn");
     public static GamePlayUI New() => Scene.Instantiate<GamePlayUI>();
 
-    public event Action? ReturnToMenuRequested;
-
     public override void _EnterTree() => Rebind();
 
     public override void _ExitTree() => Unbind();
-
-    public override void _Process(double delta) => ViewModel?.Update(delta);
 
     #endregion
 
@@ -41,17 +37,6 @@ public partial class GamePlayUI : Node
     private Label DeltaTimeLabel => field ??= GetNode<Label>("HUD/DeltaTimeLabel");
 
     private Button ReturnToMenuButton => field ??= GetNode<Button>("HUD/ReturnToMenuButton");
-
-    public bool ShowReturnToMenu
-    {
-        get;
-        set
-        {
-            field = value;
-            if (IsInsideTree())
-                ReturnToMenuButton.Visible = value;
-        }
-    }
 
     #endregion
 
@@ -76,16 +61,19 @@ public partial class GamePlayUI : Node
     {
         Unbind();
 
-        ReturnToMenuButton.Visible = ShowReturnToMenu;
-        _binds.Add(
-            DataBinding.Binder.BindEvent(
-                ReturnToMenuButton, nameof(Button.Pressed), this, ui => (Action)ui.OnReturnToMenuPressed
-            )
-        );
-
-        if (ViewModel is not { } viewModel) return;
+        if (ViewModel is not { } viewModel)
+        {
+            ReturnToMenuButton.Visible = false;
+            return;
+        }
 
         _binds.AddRange(
+            DataBinding.Binder.BindPropertyOneWay(
+                viewModel, vm => vm.CanReturnToMenu, this, ui => ui.ReturnToMenuButton.Visible
+            ),
+            DataBinding.Binder.BindEvent(
+                ReturnToMenuButton, nameof(Button.Pressed), viewModel, vm => (Action)vm.ReturnToMenu
+            ),
             DataBinding.Binder.BindPropertyOneWay(
                 viewModel, vm => vm.Time, this, ui => ui.TimeLabel.Text, t => t.ToString("F2", CultureInfo.InvariantCulture)
             ),
@@ -108,8 +96,6 @@ public partial class GamePlayUI : Node
         _binds.ForEach(b => b.Dispose());
         _binds.Clear();
     }
-
-    private void OnReturnToMenuPressed() => ReturnToMenuRequested?.Invoke();
 
     #endregion
 }

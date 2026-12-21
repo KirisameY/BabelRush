@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 
 using BabelRushR.Game.Binding;
+using BabelRushR.Mvvm.ViewModels;
 
 using Godot;
 
@@ -19,9 +20,6 @@ public partial class MainMenuUI : Control
 
     private static PackedScene Scene => field ??= GD.Load<PackedScene>("res://GUI/Menu/MainMenuUI.tscn");
     public static MainMenuUI New() => Scene.Instantiate<MainMenuUI>();
-
-    public event Action? StartGameRequested;
-    public event Action? QuitRequested;
 
     public override void _EnterTree() => Rebind();
 
@@ -42,12 +40,26 @@ public partial class MainMenuUI : Control
 
     private readonly List<IBindHandle> _binds = [];
 
+    public MainMenuViewModel? ViewModel
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            if (IsInsideTree()) Rebind();
+            else Unbind();
+        }
+    }
+
     private void Rebind()
     {
         Unbind();
+        if (ViewModel is not { } viewModel) return;
+
         _binds.AddRange(
-            DataBinding.Binder.BindEvent(StartGameButton, nameof(Button.Pressed), this, ui => (Action)ui.OnStartGamePressed),
-            DataBinding.Binder.BindEvent(QuitButton, nameof(Button.Pressed), this, ui => (Action)ui.OnQuitPressed)
+            DataBinding.Binder.BindEvent(StartGameButton, nameof(Button.Pressed), viewModel, vm => (Action)vm.StartGame),
+            DataBinding.Binder.BindEvent(QuitButton, nameof(Button.Pressed), viewModel, vm => (Action)vm.Quit)
         );
     }
 
@@ -56,10 +68,6 @@ public partial class MainMenuUI : Control
         _binds.ForEach(b => b.Dispose());
         _binds.Clear();
     }
-
-    private void OnStartGamePressed() => StartGameRequested?.Invoke();
-
-    private void OnQuitPressed() => QuitRequested?.Invoke();
 
     #endregion
 }

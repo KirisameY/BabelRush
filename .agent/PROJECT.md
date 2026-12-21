@@ -54,12 +54,12 @@ BabelRushRecast/
 ├── BabelRushR.Mvvm/                # 【适配层】Core -> ViewModel 翻译与多态分发，无引擎依赖
 ├── BabelRush/                      # 【表现层】Godot 工程（csproj 名为 BabelRushR.csproj）
 │   ├── project.godot
-│   ├── Main.tscn / Main.cs         # 顶层入口场景，负责主菜单 / 选角 / 局内切换与单局生命周期
+│   ├── Main.tscn / Main.cs         # 顶层入口场景，绑定 AppViewModel.CurrentScreen、经 ScreenViews 挂载页面并驱动 Update
 │   ├── @assets/                    # Godot 资产目录
 │   ├── Assets/                     # 内容包资产与本地化加载器（Pck / I18n / Translation / Redirect）
 │   ├── Binding/                    # 全局 DataBinding.Binder、Container 目标解析器与集合转换绑定扩展
 │   ├── Bootstrap/                  # 自定义主循环 BabelRushSceneTree 与内容包路径配置 ContentsInfo
-│   ├── GUI/                        # 场景节点脚本 + .tscn（Bootstrap / Menu / GamePlayUI / SceneUI / EntityUI / CardUI / HandCardsUI）
+│   ├── GUI/                        # 场景节点脚本 + .tscn（Bootstrap / Menu / ScreenViews / GamePlayUI / SceneUI / EntityUI / CardUI / HandCardsUI）
 │   └── Test/                       # 开发期测试场景与脚本（Release / ExportRelease 导出时被排除）
 ├── BabelRushR.Core.Test/           # Core 单元测试（xunit.v3 4.0.2）
 └── BabelRushR.Mvvm.Test/           # Mvvm 单元测试（xunit.v3 4.0.2）

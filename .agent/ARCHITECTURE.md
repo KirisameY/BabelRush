@@ -6,7 +6,9 @@
 ┌──────────────────────────────────────────────────────────────────────┐
 │  BabelRush (Godot)                                                   │
 │  启动引导：BabelRushSceneTree（自定义 MainLoop）+ LoadingUI           │
-│  主干入口：Main（MainMenuUI ⇄ CharacterSelectUI → GamePlayUI）        │
+│  主干入口：Main（绑 AppViewModel.CurrentScreen，经 ScreenViews 分发） │
+│  多态页面：ScreenViews.Dispatch（MainMenuUI / CharacterSelectUI /    │
+│           GamePlayUI）                                               │
 │  节点脚本：GamePlayUI / SceneUI / SceneObjectUI / EntityUI / CardUI  │
 │           HandCardsUI（含 Presentation 分部）                        │
 │  多态视图：SceneObjectViews.Dispatch（TypeDispatch）                 │
@@ -332,16 +334,18 @@ AppViewModel（不拥有 IApp）
   - Godot 在 `SceneTree._Initialize()` 之前已完成启动场景实例化并挂到 `Root`，但尚未触发 `_EnterTree()` / `_Ready()`。`_Initialize()` 会先将 `CurrentScene` 摘下暂存（若加载途中关窗则在 `_Finalize()` 手动 `Free()`），挂上 `LoadingUI`（[LoadingUI.cs](../BabelRush/GUI/Bootstrap/LoadingUI.cs)）并在后台线程执行 `ContentsLoaderManager.LoadPacksAsync(...)`（通过 `DirectProgress` + `Volatile` 写入最新进度快照供主线程 `_Process` 轮询）。
   - 后台加载完成后，在主线程调用 `DispatchManager.Initialize()`（确保内容包 DLL 内的 `[DispatchContainer]` 已加载），卸载 `LoadingUI` 并将暂存的启动场景挂回 `Root` 并设回 `CurrentScene`。
 - **内置 `core` 内容包**：`Contents/core/` 纳入主仓库版控，承载 UI 通用本地化文本（`core:ui.*`）；其它内容包（如 `babelrush`）通过 `load_after = ["core"]` 保证在 `core` 之后加载。
-- **主入口场景与页面切换（`Main`）**（[Main.cs](../BabelRush/Main.cs)）：
-  - `project.godot` 设 `run/main_scene="res://Main.tscn"`，统一管理 `MainMenuUI`（[MainMenuUI.cs](../BabelRush/GUI/Menu/MainMenuUI.cs)）⇄ `CharacterSelectUI`（[CharacterSelectUI.cs](../BabelRush/GUI/Menu/CharacterSelectUI.cs)，子组件为 [CharacterOptionButtonUI.cs](../BabelRush/GUI/Menu/Components/CharacterOptionButtonUI.cs) 与 [CharacterDetailUI.cs](../BabelRush/GUI/Menu/Components/CharacterDetailUI.cs)）→ `GamePlayUI`（[GamePlayUI.cs](../BabelRush/GUI/GamePlayUI.cs)）切换；全部视图事件与 Godot 信号均经 `DataBinding.Binder.BindEvent` 绑定。`GamePlayUI` 通过 `ShowReturnToMenu` 控制右上角返回按钮显隐（默认隐藏，不影响 `TestGamePlay.tscn`）。
-  - 离开选角或一局游戏（及 `_ExitTree()`）时严格按 **解除 `_viewBinds` → `UI.ViewModel = null` 并 `RemoveChild`/`QueueFree` → `VM.Dispose()` → `CommonGamePlay.Dispose()`** 顺序回收。
+- **主入口场景与页面分发（`Main` & `ScreenViews`）**（[Main.cs](../BabelRush/Main.cs)、[ScreenViews.cs](../BabelRush/GUI/ScreenViews.cs)）：
+  - `project.godot` 设 `run/main_scene="res://Main.tscn"`。`Main` 仅持有 `CommonApp`、`AppViewModel` 与单向属性绑定 `_appViewModel.CurrentScreen → CurrentScreen`，并在 `_Process(double delta)` 中统一驱动 `_appViewModel.Update(delta)`。
+  - `ScreenViews` 标注 `[DispatchContainer]`，声明 `TypeDispatch<IScreenViewModel, Node>` 将 `MainMenuViewModel`、`GameStartSelectionViewModel`、`GamePlayViewModel` 分别映射到 `MainMenuUI`（[MainMenuUI.cs](../BabelRush/GUI/Menu/MainMenuUI.cs)）、`CharacterSelectUI`（[CharacterSelectUI.cs](../BabelRush/GUI/Menu/CharacterSelectUI.cs)，子组件为 [CharacterOptionButtonUI.cs](../BabelRush/GUI/Menu/Components/CharacterOptionButtonUI.cs) 与 [CharacterDetailUI.cs](../BabelRush/GUI/Menu/Components/CharacterDetailUI.cs)）与 `GamePlayUI`（[GamePlayUI.cs](../BabelRush/GUI/GamePlayUI.cs)）；全部页面按钮信号均经 `DataBinding.Binder.BindEvent` 直接绑定到各自 VM 的命令方法。
+  - `GamePlayUI` 不再自行驱动 `_Process`，右上角返回按钮显隐与点击分别直接绑定 `GamePlayViewModel.CanReturnToMenu` 与 `ReturnToMenu()`。
+  - `Main._ExitTree()` 严格按 **解除 `_binds` → `CurrentScreen = null`（触发旧视图 `RemoveChild`/`QueueFree` 与 `_ExitTree` 解绑）→ `_appViewModel.Dispose()` → `_app.Dispose()`** 顺序回收。
 - `PckDataLoader`（`[AutoContentsLoader("/assets.pck")]`）：因 Godot `ProjectSettings.LoadResourcePack` 不支持直接从内存流加载，会先将流写入 Godot 临时文件再挂载。
 - `I18nDataLoader`（`[AutoContentsLoader("/local")]`）：按 locale 子目录扫描 `translations/*.toml`（经 `TranslationLoader` 拍平后以 `<pack>:<key>` 注入 `TranslationServer`）与 `redirections/*.toml`（经 `L10nAssetRedirectionLoader` 写入 `AssetLoader` 重定向表）。
 - `AssetLoader.Load<T>(path, key, extension, fallback)`：统一查找 `res://@assets/{NameSpace}/{path}/{Key}.{extension}`，并在查找前应用当前 `TranslationServer.GetLocale()` 的重定向。
 
 ### 5. 开发期测试场景
 
-- `BabelRush/Test/TestGamePlay.tscn`：依赖 `BabelRushSceneTree` 前置完成内容包加载与 `DispatchManager.Initialize()`；在 `_Ready()` 中创建含玩家与一个挂有演示 `ActionGraphBehaviorType` 的在场敌人的 `CommonGamePlay`、绑定 `GamePlayUI`，并提供按 `RegKey` 加牌与清空手牌测试按钮。
+- `BabelRush/Test/TestGamePlay.tscn`：依赖 `BabelRushSceneTree` 前置完成内容包加载与 `DispatchManager.Initialize()`；在 `_Ready()` 中创建含玩家与一个挂有演示 `ActionGraphBehaviorType` 的在场敌人的 `CommonGamePlay` 并绑定 `GamePlayUI`（无返回回调，`CanReturnToMenu` 为 `false`），提供按 `RegKey` 加牌与清空手牌测试按钮；在自身 `_Process` 中驱动 `_viewModel.Update(delta)`，并在 `_ExitTree()` 中先置空 `GamePlayUI.ViewModel` 再依次释放 VM 与 GamePlay。
 - `BabelRush/Test/TestCard.tscn`：独立调参验证 `CardUI` 与 `CardActionUI` 的试验场。
 
 ---
@@ -356,6 +360,8 @@ AppViewModel（不拥有 IApp）
    `HandCardsUI` 拖过 `PlayThreshold` 松手 → `CardPlayRequested` → `CardDeckViewModel.TryPlayCard` → `CardDirector.TryPlayCard` 校验并扣除 AP → `PlayCard` 执行 `ConstantEntityActionTypes.Attack` → `Battle` 查最近对手 → `DamageManager.TryApplyTo` 按 `Block → Shield → HP` 扣减 → 牌移入 `DiscardPile`（触发 `HandCardsUI.RemoveAt` 与补牌检查）。
 4. **战斗进出**：
    敌人首次加入 `BattleSide.Enemy` → 落定列表与 `IsInBattle = true` → 发布 `BattleUnitJoinedEvent` → 发布 `BattleStartedEvent`。最后一个敌人离场或死亡移除时反向触发 `BattleUnitLeftEvent` → `BattleEndedEvent`。
+5. **页面切换与进退局**：
+   `MainMenuUI` / `CharacterSelectUI` / `GamePlayUI` 按钮点击 → 经 `BindingBridge` 调用各自 VM 命令 → 回调至 `AppViewModel` / `CommonApp`（`StartGamePlay` / `EndGamePlay`）→ `AppViewModel.CurrentScreen` 通知 → `Main` 移除旧视图并经 `ScreenViews.Dispatch` 挂载新视图 → `AppViewModel` 释放旧页面 VM → `CommonApp` 发布 `AppGamePlayEndedEvent` 并释放旧 `IGamePlay`。
 
 ---
 
