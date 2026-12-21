@@ -1,27 +1,19 @@
 using System;
-using System.Collections.Generic;
-using System.IO;
 
 using BabelRushR.Core.Battle;
 using BabelRushR.Core.Card.Operations;
 using BabelRushR.Core.Card.Types;
-using BabelRushR.Core.Contents;
 using BabelRushR.Core.Entity.Behaviors.ActionGraph;
 using BabelRushR.Core.Entity.Types;
 using BabelRushR.Core.EntityAction;
 using BabelRushR.Core.EntityAction.Types;
 using BabelRushR.Core.GamePlay;
-using BabelRushR.Game.Bootstrap;
 using BabelRushR.Game.GUI;
-using BabelRushR.Mvvm.Infrastructure;
 using BabelRushR.Mvvm.ViewModels;
 
 using Godot;
 
 using KirisameY.Registration.Data;
-
-using Zio;
-using Zio.FileSystems;
 
 namespace BabelRushR.Game.Test;
 
@@ -29,8 +21,8 @@ namespace BabelRushR.Game.Test;
 ///     开发期的启动场景：就地开一局游戏、包成 VM 交给 <see cref="GamePlayUI"/>，并负责它的释放。
 /// </summary>
 /// <remarks>
-///     启动时先加载 Contents 下的资源包，让卡牌等数据进入注册表；右上角的控件只在本测试场景里直接操作 Core：
-///     按输入的 id 加一张牌、清空手牌。这样可以手动验证空手牌、按 id 加入、清空和扇面重排，而不必预置固定牌。
+///     内容包加载与分发表初始化已由 <see cref="Bootstrap.BabelRushSceneTree"/> 统一前置完成；
+///     右上角的控件只在本测试场景里直接操作 Core：按输入的 id 加一张牌、清空手牌。
 /// </remarks>
 public partial class TestGamePlay : Node
 {
@@ -43,11 +35,6 @@ public partial class TestGamePlay : Node
 
     public override void _Ready()
     {
-        LoadContents();
-
-        // 分发表由管理器统一发现容器并冻结，必须在第一个 VM / 场景节点出现之前调用。
-        DispatchManager.Initialize();
-
         _gamePlay = CommonGamePlay.Create((ulong)Random.Shared.NextInt64(), new TestEntity(maxHP: 30));
 
         _viewModel                                  = new GamePlayViewModel(_gamePlay);
@@ -108,19 +95,5 @@ public partial class TestGamePlay : Node
         {
             _gamePlay?.PlayerState.CardDeck.RemoveCard(CardPile.Hand, i, out _);
         }
-    }
-
-    /// <summary>
-    ///     加载 <see cref="ContentsInfo.RelativePackPath"/> 下的资源包；必须在创建 GamePlay 之前完成，
-    ///     因为卡牌注册表是在数据加载器的释放阶段冻结的。
-    /// </summary>
-    private static void LoadContents()
-    {
-        using var fs = new PhysicalFileSystem();
-        var contentsPath = Path.GetFullPath(
-            Path.Combine(Directory.GetCurrentDirectory(), ContentsInfo.RelativePackPath)
-        );
-        var contentsDir = new DirectoryEntry(fs, fs.ConvertPathFromInternal(contentsPath));
-        ContentsLoaderManager.LoadPacks(contentsDir, new Progress<IReadOnlyList<string>>());
     }
 }
