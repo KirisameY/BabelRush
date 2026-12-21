@@ -1,0 +1,154 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://GUI/Menu/CharacterSelectUI.cs" id="1_charselect"]
+
+[node name="CharacterSelectUI" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_charselect")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.1, 0.11, 0.14, 1)
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 40
+theme_override_constants/margin_top = 32
+theme_override_constants/margin_right = 40
+theme_override_constants/margin_bottom = 32
+
+[node name="Layout" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="TitleLabel" type="Label" parent="Margin/Layout"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 32
+text = "Select Starting Character"
+
+[node name="Body" type="HBoxContainer" parent="Margin/Layout"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 24
+
+[node name="OptionScroll" type="ScrollContainer" parent="Margin/Layout/Body"]
+custom_minimum_size = Vector2(320, 0)
+layout_mode = 2
+horizontal_scroll_mode = 0
+
+[node name="OptionList" type="VBoxContainer" parent="Margin/Layout/Body/OptionScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="DetailPanel" type="PanelContainer" parent="Margin/Layout/Body"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="DetailMargin" type="MarginContainer" parent="Margin/Layout/Body/DetailPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 24
+
+[node name="DetailContent" type="VBoxContainer" parent="Margin/Layout/Body/DetailPanel/DetailMargin"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Header" type="HBoxContainer" parent="Margin/Layout/Body/DetailPanel/DetailMargin/DetailContent"]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="Portrait" type="TextureRect" parent="Margin/Layout/Body/DetailPanel/DetailMargin/DetailContent/Header"]
+custom_minimum_size = Vector2(140, 140)
+layout_mode = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Meta" type="VBoxContainer" parent="Margin/Layout/Body/DetailPanel/DetailMargin/DetailContent/Header"]
+layout_mode = 2
+size_flags_horizontal = 3
+alignment = 1
+theme_override_constants/separation = 8
+
+[node name="NameLabel" type="Label" parent="Margin/Layout/Body/DetailPanel/DetailMargin/DetailContent/Header/Meta"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 28
+text = "Character"
+
+[node name="MaxHPLabel" type="Label" parent="Margin/Layout/Body/DetailPanel/DetailMargin/DetailContent/Header/Meta"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "Starting HP: 0"
+
+[node name="DescriptionLabel" type="Label" parent="Margin/Layout/Body/DetailPanel/DetailMargin/DetailContent"]
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="Separator" type="HSeparator" parent="Margin/Layout/Body/DetailPanel/DetailMargin/DetailContent"]
+layout_mode = 2
+
+[node name="DeckHeaderLabel" type="Label" parent="Margin/Layout/Body/DetailPanel/DetailMargin/DetailContent"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "Starting Deck"
+
+[node name="DeckScroll" type="ScrollContainer" parent="Margin/Layout/Body/DetailPanel/DetailMargin/DetailContent"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="DeckList" type="VBoxContainer" parent="Margin/Layout/Body/DetailPanel/DetailMargin/DetailContent/DeckScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="EmptyLabel" type="Label" parent="Margin/Layout/Body/DetailPanel/DetailMargin"]
+visible = false
+layout_mode = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "No starting characters found"
+
+[node name="BottomBar" type="HBoxContainer" parent="Margin/Layout"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="BackButton" type="Button" parent="Margin/Layout/BottomBar"]
+custom_minimum_size = Vector2(140, 44)
+layout_mode = 2
+text = "Back"
+
+[node name="Spacer" type="Control" parent="Margin/Layout/BottomBar"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="SeedLabel" type="Label" parent="Margin/Layout/BottomBar"]
+layout_mode = 2
+text = "Seed"
+
+[node name="SeedInput" type="LineEdit" parent="Margin/Layout/BottomBar"]
+custom_minimum_size = Vector2(220, 44)
+layout_mode = 2
+placeholder_text = "Leave empty for random"
+
+[node name="StartButton" type="Button" parent="Margin/Layout/BottomBar"]
+custom_minimum_size = Vector2(160, 44)
+layout_mode = 2
+text = "Embark"

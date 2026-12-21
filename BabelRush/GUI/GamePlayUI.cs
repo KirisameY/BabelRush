@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 
@@ -14,6 +15,19 @@ namespace BabelRushR.Game.GUI;
 public partial class GamePlayUI : Node
 {
     #region Scene & Lifetime
+
+    private static PackedScene Scene => field ??= GD.Load<PackedScene>("res://GUI/GamePlayUI.tscn");
+    public static GamePlayUI New() => Scene.Instantiate<GamePlayUI>();
+
+    public event Action? ReturnToMenuRequested;
+
+    public override void _Ready()
+    {
+        var translated = TranslationServer.Translate("core:ui.gameplay.return_to_menu");
+        ReturnToMenuButton.Text     =  translated == "core:ui.gameplay.return_to_menu" ? "Main Menu" : translated;
+        ReturnToMenuButton.Visible  =  ShowReturnToMenu;
+        ReturnToMenuButton.Pressed  += () => ReturnToMenuRequested?.Invoke();
+    }
 
     public override void _EnterTree() => Rebind();
 
@@ -33,6 +47,19 @@ public partial class GamePlayUI : Node
     private Label TimeLabel => field ??= GetNode<Label>("HUD/TimeLabel");
 
     private Label DeltaTimeLabel => field ??= GetNode<Label>("HUD/DeltaTimeLabel");
+
+    private Button ReturnToMenuButton => field ??= GetNode<Button>("HUD/ReturnToMenuButton");
+
+    public bool ShowReturnToMenu
+    {
+        get;
+        set
+        {
+            field = value;
+            if (IsInsideTree())
+                ReturnToMenuButton.Visible = value;
+        }
+    }
 
     #endregion
 
