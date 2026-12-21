@@ -81,7 +81,7 @@ public class GameStartSelectionViewModelTests
         var delayedOpt = new GameStartOptionViewModel(new(RegKey.From("pack", "s1"), delayedKey, RegKey.From("core", "404")), Resolve);
         var recordOpt = new GameStartOptionViewModel(new(RegKey.From("pack", "s2"), recordKey, RegKey.From("core", "404")), Resolve);
         var customOpt = new GameStartOptionViewModel(new(RegKey.From("pack", "s3"), customKey, RegKey.From("core", "404")), Resolve);
-        var fallbackOpt = new GameStartOptionViewModel(GameStartInfo.Fallback);
+        var fallbackOpt = new GameStartOptionViewModel(GameStartInfos.Fallback);
 
         Assert.Equal(42, delayedOpt.MaxHP);
         Assert.Equal(28, recordOpt.MaxHP);

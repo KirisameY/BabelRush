@@ -28,9 +28,9 @@ public class GameStartInfoTests
     [Fact]
     public void Fallback_GameStartInfo_Is_Shared_And_Valid()
     {
-        var info = GameStartInfo.Fallback;
+        var info = GameStartInfos.Fallback;
 
-        Assert.Same(info, GameStartInfo.Fallback);
+        Assert.Same(info, GameStartInfos.Fallback);
         Assert.Equal(RegKey.From("core", "404"), info.ID);
         Assert.Same(PlaceHolderLevelDefinition.Instance, info.GetInitialLevel());
         Assert.Empty(info.CreateStartingCards());
@@ -91,7 +91,7 @@ public class GameStartInfoTests
     [Fact]
     public void Pack_Loader_Registers_GameStartInfo_From_GameStart_Directory()
     {
-        using var _ = RegistryTestAccessor.IsolateEntries(GameStartInfo.Registry);
+        using var _ = RegistryTestAccessor.IsolateEntries(GameStartInfos.Registry);
         using var env = new PackTestEnvironment();
         env.AddDirectoryPack(
             new PackSpec("start-pack-e2e")
@@ -108,8 +108,8 @@ public class GameStartInfoTests
 
         env.Load();
 
-        using var _freeze = RegistryTestAccessor.FreezeTemporarily(GameStartInfo.Registry);
-        var loaded = GameStartInfo.Registry[RegKey.From("start-pack-e2e", "demo")];
+        using var _freeze = RegistryTestAccessor.FreezeTemporarily(GameStartInfos.Registry);
+        var loaded = GameStartInfos.Registry[RegKey.From("start-pack-e2e", "demo")];
         Assert.Equal(RegKey.From("start-pack-e2e", "hero"), loaded.PlayerEntity);
         Assert.Equal(RegKey.From("start-pack-e2e", "floor_1"), loaded.InitialLevel);
         Assert.Single(loaded.StartingDeck);

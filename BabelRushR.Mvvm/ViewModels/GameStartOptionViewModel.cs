@@ -35,7 +35,7 @@ public sealed class GameStartOptionViewModel
 
     private static int ResolveMaxHP(GameStartInfo source, Func<RegKey, IEntityType>? entityTypeResolver)
     {
-        if (ReferenceEquals(source, GameStartInfo.Fallback))
+        if (ReferenceEquals(source, GameStartInfos.Fallback))
             return PlaceHolderEntityType.Instance.CreateEntity().Health.MaxHP.Value;
 
         var entityType = (entityTypeResolver ?? (key => EntityType.Registry[key]))(source.PlayerEntity);

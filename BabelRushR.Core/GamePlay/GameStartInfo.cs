@@ -16,7 +16,6 @@ using Microsoft.Extensions.Logging;
 
 namespace BabelRushR.Core.GamePlay;
 
-[DataRegisterInitialize]
 public sealed record GameStartInfo(
     RegKey ID,
     RegKey PlayerEntity,
@@ -24,27 +23,9 @@ public sealed record GameStartInfo(
     ImmutableList<GameStartInfo.CardEntry>? StartingDeck = null
 )
 {
-    public static ILogger Logger => field ??= Logging.Logger(typeof(GameStartInfo));
-
-    public static GameStartInfo Fallback { get; } = new(
-        RegKey.From("core", "404"),
-        PlaceHolderEntityType.Instance.ID,
-        PlaceHolderLevelDefinition.Instance.ID
-    );
-
-    public static IEnumerableRegistry<GameStartInfo> Registry { get; } =
-        new RegistryBuilder<GameStartInfo>()
-           .WithFallback(RegistryCreateUtils.CreateFallback(Fallback, Logger, nameof(GameStartInfo)))
-           .AddRegistrant(RegistryCreateUtils.ListDataRegistrant<GameStartInfo>("/game_start", "game_start", s => s.ID))
-           .WithRegisterDoneEventSource(DataRegistrationManager.DoneSource)
-           .Build();
-
     public ImmutableList<CardEntry> StartingDeck { get; init; } = StartingDeck ?? [];
 
-    public IEntity CreatePlayerEntity() =>
-        ReferenceEquals(this, Fallback)
-            ? PlaceHolderEntityType.Instance.CreateEntity()
-            : EntityType.Registry[PlayerEntity].CreateEntity();
+    public IEntity CreatePlayerEntity() => EntityType.Registry[PlayerEntity].CreateEntity();
 
     public IEnumerable<ICard> CreateStartingCards()
     {
@@ -57,10 +38,7 @@ public sealed record GameStartInfo(
         }
     }
 
-    public ILevelDefinition GetInitialLevel() =>
-        ReferenceEquals(this, Fallback)
-            ? PlaceHolderLevelDefinition.Instance
-            : LevelDefinition.Registry[InitialLevel];
+    public ILevelDefinition GetInitialLevel() => LevelDefinition.Registry[InitialLevel];
 
     // 使用 class record 而非 record struct，让 Tomlyn 省略 count 时走默认参数 Count = 1。
     public sealed record CardEntry(RegKey Card, int Count = 1);

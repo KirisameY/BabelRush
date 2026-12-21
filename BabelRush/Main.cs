@@ -32,7 +32,7 @@ public partial class Main : Node
     {
         ClearActiveState();
 
-        _selectionViewModel = new GameStartSelectionViewModel(GameStartInfo.Registry.Values);
+        _selectionViewModel = new GameStartSelectionViewModel(GameStartInfos.Registry.Values);
         var select = CharacterSelectUI.New();
         select.ViewModel         =  _selectionViewModel;
         select.BackRequested     += ShowMainMenu;
