@@ -1,0 +1,31 @@
+[ui.loading]
+title = "Babel Rush"
+solving_content_packs = "正在扫描内容包…"
+validating_dependencies = "正在校验依赖关系…"
+loading_assemblies = "正在加载程序集…"
+solving_load_order = "正在解析加载顺序…"
+scanning_loaders = "正在扫描加载器…"
+loading_pack_data = "正在加载内容包：{0}"
+finalizing = "正在完成初始化…"
+failed = "启动失败"
+quit = "退出"
+
+[ui.menu]
+title = "Babel Rush"
+start_game = "开始游戏"
+quit = "退出游戏"
+
+[ui.character_select]
+title = "选择开局角色"
+max_hp = "初始生命：{0}"
+starting_deck = "起始牌组"
+total_cards = "共 {0} 张"
+card_entry = "{0} × {1}"
+seed_label = "随机种子"
+seed_placeholder = "留空则随机生成"
+back = "返回"
+start = "出发"
+empty = "未找到可用的开局角色"
+
+[ui.gameplay]
+return_to_menu = "返回主界面"

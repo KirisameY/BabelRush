@@ -1,0 +1,31 @@
+[ui.loading]
+title = "Babel Rush"
+solving_content_packs = "Scanning content packs..."
+validating_dependencies = "Validating dependencies..."
+loading_assemblies = "Loading assemblies..."
+solving_load_order = "Resolving load order..."
+scanning_loaders = "Scanning loaders..."
+loading_pack_data = "Loading content pack: {0}"
+finalizing = "Finalizing initialization..."
+failed = "Startup failed"
+quit = "Quit"
+
+[ui.menu]
+title = "Babel Rush"
+start_game = "Start Game"
+quit = "Quit"
+
+[ui.character_select]
+title = "Select Starting Character"
+max_hp = "Starting HP: {0}"
+starting_deck = "Starting Deck"
+total_cards = "{0} cards"
+card_entry = "{0} × {1}"
+seed_label = "Seed"
+seed_placeholder = "Leave empty for random"
+back = "Back"
+start = "Embark"
+empty = "No starting characters found"
+
+[ui.gameplay]
+return_to_menu = "Main Menu"

@@ -1,4 +1,5 @@
-Contents/**
+Contents/*
+!Contents/core/
 
 # Common IntelliJ Platform excludes
 
