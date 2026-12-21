@@ -175,6 +175,25 @@ public class GamePlayViewModelTests
         Assert.Empty(notified);
     }
 
+    [Fact]
+    public void ReturnToMenu_Reflects_Callback_Presence_And_Stops_After_Dispose()
+    {
+        var gamePlay = CommonGamePlay.Create((ulong)Random.Shared.NextInt64(), new TestEntity(maxHP: 10));
+        using var withoutCallback = new GamePlayViewModel(gamePlay);
+        Assert.False(withoutCallback.CanReturnToMenu);
+        withoutCallback.ReturnToMenu();
+
+        var count = 0;
+        var withCallback = new GamePlayViewModel(gamePlay, () => count++);
+        Assert.True(withCallback.CanReturnToMenu);
+        withCallback.ReturnToMenu();
+        Assert.Equal(1, count);
+
+        withCallback.Dispose();
+        withCallback.ReturnToMenu();
+        Assert.Equal(1, count);
+    }
+
     /// <summary>
     ///     <c>OnPropertyChanged</c> 是 protected，测试靠反射拿到它来伪造属性通知。
     /// </summary>

@@ -12,22 +12,28 @@ using KirisameY.Registration.Data;
 
 namespace BabelRushR.Mvvm.ViewModels;
 
-public sealed class GameStartSelectionViewModel : ViewModelBase
+public sealed class GameStartSelectionViewModel : ViewModelBase, IScreenViewModel
 {
     private readonly Func<ulong> _randomSeedFactory;
+    private readonly Action? _onBack;
+    private readonly Action<ulong, GameStartInfo>? _onStart;
     private readonly NotifiableList<GameStartOptionViewModel> _options;
 
     public GameStartSelectionViewModel(
         IEnumerable<GameStartInfo> startInfos,
         Func<RegKey, IEntityType>? entityTypeResolver = null,
-        Func<ulong>? randomSeedFactory = null)
+        Func<ulong>? randomSeedFactory = null,
+        Action? onBack = null,
+        Action<ulong, GameStartInfo>? onStart = null)
     {
         _randomSeedFactory = randomSeedFactory ?? DefaultRandomSeed;
+        _onBack            = onBack;
+        _onStart           = onStart;
         _options =
         [
             .. startInfos
               .OrderBy(info => info.ID.ToString(), StringComparer.Ordinal)
-              .Select(info => new GameStartOptionViewModel(info, entityTypeResolver, option => Select(option))),
+              .Select(info => Track(new GameStartOptionViewModel(info, entityTypeResolver, option => Select(option)))),
         ];
         SelectedOption = _options.Count > 0 ? _options[0] : null;
     }
@@ -64,6 +70,19 @@ public sealed class GameStartSelectionViewModel : ViewModelBase
         if (!_options.Contains(option)) return false;
         SelectedOption = option;
         return true;
+    }
+
+    public void Back()
+    {
+        if (IsDisposed) return;
+        _onBack?.Invoke();
+    }
+
+    public void Start()
+    {
+        if (IsDisposed) return;
+        if (TryResolveStartRequest(out var startInfo, out var seed))
+            _onStart?.Invoke(seed, startInfo);
     }
 
     public bool TryResolveStartRequest([NotNullWhen(true)] out GameStartInfo? startInfo, out ulong seed)

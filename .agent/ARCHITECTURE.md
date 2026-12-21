@@ -16,10 +16,12 @@
                                    │ 只读 VM、通过事件/命令调用 VM
 ┌──────────────────────────────────▼───────────────────────────────────┐
 │  BabelRushR.Mvvm                                                     │
-│  VM 树：GamePlayViewModel ▸ SceneViewModel ▸ SceneObjectViewModel    │
-│        （EntityViewModel ▸ HealthBarViewModel / PlainSceneObjectVM） │
-│        ▸ CardDeckViewModel ▸ CardViewModel ▸ EntityActionViewModel   │
-│        GameStartSelectionViewModel ▸ GameStartOptionViewModel        │
+│  VM 树：AppViewModel ▸ CurrentScreen (IScreenViewModel)                │
+│        ├─ MainMenuViewModel                                          │
+│        ├─ GameStartSelectionViewModel ▸ GameStartOptionViewModel     │
+│        └─ GamePlayViewModel ▸ SceneViewModel ▸ SceneObjectViewModel  │
+│           （EntityViewModel ▸ HealthBarViewModel / PlainSceneObjVM） │
+│           ▸ CardDeckViewModel ▸ CardViewModel ▸ EntityActionVM       │
 │  多态分发：DispatchManager / TypeDispatch<TSource, TResult>          │
 │  基础设施：ViewModelBase / PropertyChangeReactor / CollectionWrapper │
 └──────────────────────────────────┬───────────────────────────────────┘
@@ -266,25 +268,31 @@ KirisameY.EventBus.BaseEvent
 ### 3. VM 树归属关系
 
 ```
-GamePlayViewModel（不拥有 IGamePlay）
- ├── Scene (SceneViewModel)                      ← Track，切换场景时旧树整体 Dispose
- │    └── Objects: IReadOnlyNotifiableCollection<SceneObjectViewModel>
- │          │  由 SceneObjectViewModels.Dispatch 按运行时类型创建：
- │          ├── IEntity      ──► EntityViewModel ──► HealthBar (HealthBarViewModel)
- │          │                                     └─► PendingAction (EntityPendingActionViewModel?) ──► Action (EntityActionViewModel)
- │          └── ISceneObject ──► PlainSceneObjectViewModel
- └── CardDeck (CardDeckViewModel)
-      └── HandPile: IReadOnlyNotifiableList<CardViewModel>
-           └── Actions: IReadOnlyNotifiableList<EntityActionViewModel>
-
-GameStartSelectionViewModel（菜单期开局角色选择，不拥有 IGamePlay）
- └── Options: IReadOnlyList<GameStartOptionViewModel>  ← 按 ID 稳定排序，解析 MaxHP 与聚合起始牌组
+AppViewModel（不拥有 IApp）
+ └── CurrentScreen: IScreenViewModel?
+      ├── MainMenuViewModel
+      ├── GameStartSelectionViewModel                ← 按 ID 稳定排序，Track 所有 Option
+      │    └── Options: IReadOnlyNotifiableList<GameStartOptionViewModel>
+      └── GamePlayViewModel（不拥有 IGamePlay）
+           ├── Scene (SceneViewModel)                ← Track，切换场景时旧树整体 Dispose
+           │    └── Objects: IReadOnlyNotifiableCollection<SceneObjectViewModel>
+           │          │  由 SceneObjectViewModels.Dispatch 按运行时类型创建：
+           │          ├── IEntity      ──► EntityViewModel ──► HealthBar (HealthBarViewModel)
+           │          │                                     └─► PendingAction (EntityPendingActionViewModel?) ──► Action (EntityActionViewModel)
+           │          └── ISceneObject ──► PlainSceneObjectViewModel
+           └── CardDeck (CardDeckViewModel)
+                └── HandPile: IReadOnlyNotifiableList<CardViewModel>
+                     └── Actions: IReadOnlyNotifiableList<EntityActionViewModel>
 ```
 
-### 4. 开局选择 VM
+### 4. 应用根 VM、页面契约与开局选择 VM
 
+- `IScreenViewModel`（[IScreenViewModel.cs](../BabelRushR.Mvvm/ViewModels/IScreenViewModel.cs)）继承 `INotifyPropertyChanged` 与 `IDisposable`，用作顶层互斥页面的统一接口（兼容 `ViewModelBase` 与 `ViewModelBase<TSelf>` 两条继承链）。
+- `AppViewModel`（[AppViewModel.cs](../BabelRushR.Mvvm/ViewModels/AppViewModel.cs)）继承 `ViewModelBase<AppViewModel>`，不拥有 `IApp`。初始化时按 `IApp.ActiveGamePlay` 决定起始页面（有局进 `GamePlayViewModel`，否则进 `MainMenuViewModel`），并监听 `IApp.ActiveGamePlay` 变更：有新局直接切换到新 `GamePlayViewModel`，清空时仅在当前处于 `GamePlayViewModel` 才退回主菜单（避免通配属性通知把停留在选角页的用户踢回主菜单）。`SwitchScreen` 严格按「同步发 `CurrentScreen` 属性通知让视图卸载解绑 → 再释放旧页面 VM → 返回 `CommonApp` 后再发布结束事件并释放旧 `IGamePlay`」顺序执行。
+- `MainMenuViewModel`（[MainMenuViewModel.cs](../BabelRushR.Mvvm/ViewModels/MainMenuViewModel.cs)）接收可选 `onStartGame` / `onQuit` 回调，暴露 `StartGame()` 与 `Quit()`（释放后自动忽略）。
+- `GamePlayViewModel`（[GamePlayViewModel.cs](../BabelRushR.Mvvm/ViewModels/GamePlayViewModel.cs)）新增 `SourceGamePlay`、可选 `onReturnToMenu` 回调、`CanReturnToMenu` 与 `ReturnToMenu()`，保持「不拥有 `IGamePlay`」契约。
 - `GameStartOptionViewModel`（[GameStartOptionViewModel.cs](../BabelRushR.Mvvm/ViewModels/GameStartOptionViewModel.cs)）继承 `ViewModelBase`，封装单个 `GameStartInfo`，暴露 `IsSelected`、`Select()` 与 `IReadOnlyNotifiableList<StartingDeckEntryViewModel>` 类型的 `StartingDeck`；构造时一次性解析 `MaxHP`（优先直接读取 `DelayedRecordEntityType` / `RecordEntityType`，其余类型回退创建临时实体查询）并按首次出现顺序聚合起始牌组（忽略 `Count <= 0` 的条目并计算 `TotalCardCount`）。
-- `GameStartSelectionViewModel`（[GameStartSelectionViewModel.cs](../BabelRushR.Mvvm/ViewModels/GameStartSelectionViewModel.cs)）持有 `IReadOnlyNotifiableList<GameStartOptionViewModel>` 类型的 `Options`、`SelectedOption`（有选项时默认选第 1 项并同步维护选项 `IsSelected`）、`CanStart`、`SeedText` 与 `SetSeedText(...)`；`TryResolveStartRequest` 在留空时使用随机种子工厂，纯数字按 `ulong` 解析，其余文本经 `XxHash64` 稳定哈希为跨进程确定性种子。
+- `GameStartSelectionViewModel`（[GameStartSelectionViewModel.cs](../BabelRushR.Mvvm/ViewModels/GameStartSelectionViewModel.cs)）实现 `IScreenViewModel`，构造时通过 `Track` 托管所有 `Options`；暴露 `SelectedOption`（有选项时默认选第 1 项并同步维护选项 `IsSelected`）、`CanStart`、`SeedText`、`SetSeedText(...)`、`Back()` 与 `Start()`；`TryResolveStartRequest` 在留空时使用随机种子工厂，纯数字按 `ulong` 解析，其余文本经 `XxHash64` 稳定哈希为跨进程确定性种子。
 
 ---
 

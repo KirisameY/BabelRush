@@ -14,7 +14,8 @@ namespace BabelRushR.Mvvm.ViewModels;
 ///     本 VM 不拥有 <see cref="IGamePlay"/>：<see cref="ViewModelBase.Dispose"/> 只撤销自身订阅，
 ///     不会释放游戏。游戏的创建者负责在适当时机调用 <see cref="IDisposable.Dispose"/>。
 /// </remarks>
-public sealed class GamePlayViewModel(IGamePlay gamePlay) : ViewModelBase<GamePlayViewModel>(gamePlay, Reactions)
+public sealed class GamePlayViewModel(IGamePlay gamePlay, Action? onReturnToMenu = null)
+    : ViewModelBase<GamePlayViewModel>(gamePlay, Reactions), IScreenViewModel
 {
     /// <summary>
     ///     <see cref="IGamePlay"/> 属性名 → 该变化引发的更新与需要一并通知的属性名。
@@ -32,6 +33,16 @@ public sealed class GamePlayViewModel(IGamePlay gamePlay) : ViewModelBase<GamePl
 
 
     #region Properties
+
+    public IGamePlay SourceGamePlay => _gamePlay;
+
+    public bool CanReturnToMenu => onReturnToMenu is not null;
+
+    public void ReturnToMenu()
+    {
+        if (IsDisposed) return;
+        onReturnToMenu?.Invoke();
+    }
 
     public SceneViewModel Scene
     {

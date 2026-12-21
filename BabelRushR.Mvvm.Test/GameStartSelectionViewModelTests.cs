@@ -149,6 +149,39 @@ public class GameStartSelectionViewModelTests
         Assert.NotEqual(42UL, textSeed1);
     }
 
+    [Fact]
+    public void Back_And_Start_Forward_Callbacks_Guard_Empty_And_Stop_After_Dispose()
+    {
+        var backCount = 0;
+        var started = new List<(ulong Seed, GameStartInfo Info)>();
+
+        using var emptyVm = new GameStartSelectionViewModel(
+            [],
+            onBack: () => backCount++,
+            onStart: (seed, info) => started.Add((seed, info)));
+        emptyVm.Start();
+        Assert.Empty(started);
+        emptyVm.Back();
+        Assert.Equal(1, backCount);
+
+        var info = CreateInfo("pack", "hero");
+        var vm = new GameStartSelectionViewModel(
+            [info],
+            entityTypeResolver: key => new RecordEntityType(key, 20),
+            randomSeedFactory: () => 77UL,
+            onBack: () => backCount++,
+            onStart: (seed, startInfo) => started.Add((seed, startInfo)));
+
+        vm.Start();
+        Assert.Equal([(77UL, info)], started);
+
+        vm.Dispose();
+        vm.Back();
+        vm.Start();
+        Assert.Equal(1, backCount);
+        Assert.Single(started);
+    }
+
     private sealed class CustomEntityType(RegKey id, int maxHP) : IEntityType
     {
         public RegKey ID { get; } = id;
