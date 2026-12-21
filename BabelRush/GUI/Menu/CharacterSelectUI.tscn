@@ -1,8 +1,8 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://c2gq0lwg7117j"]
 
-[ext_resource type="Script" path="res://GUI/Menu/CharacterSelectUI.cs" id="1_charselect"]
+[ext_resource type="Script" uid="uid://ch61mfbcyvuv" path="res://GUI/Menu/CharacterSelectUI.cs" id="1_charselect"]
 
-[node name="CharacterSelectUI" type="Control"]
+[node name="CharacterSelectUI" type="Control" unique_id=16749474]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -11,7 +11,7 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_charselect")
 
-[node name="Background" type="ColorRect" parent="."]
+[node name="Background" type="ColorRect" parent="." unique_id=1606371896]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -20,7 +20,7 @@ grow_horizontal = 2
 grow_vertical = 2
 color = Color(0.1, 0.11, 0.14, 1)
 
-[node name="Margin" type="MarginContainer" parent="."]
+[node name="Margin" type="MarginContainer" parent="." unique_id=2126035509]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -32,123 +32,123 @@ theme_override_constants/margin_top = 32
 theme_override_constants/margin_right = 40
 theme_override_constants/margin_bottom = 32
 
-[node name="Layout" type="VBoxContainer" parent="Margin"]
+[node name="Layout" type="VBoxContainer" parent="Margin" unique_id=1750182748]
 layout_mode = 2
 theme_override_constants/separation = 20
 
-[node name="TitleLabel" type="Label" parent="Margin/Layout"]
+[node name="TitleLabel" type="Label" parent="Margin/Layout" unique_id=1293683331]
 layout_mode = 2
 theme_override_font_sizes/font_size = 32
 text = "Select Starting Character"
 
-[node name="Body" type="HBoxContainer" parent="Margin/Layout"]
+[node name="Body" type="HBoxContainer" parent="Margin/Layout" unique_id=23958194]
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 24
 
-[node name="OptionScroll" type="ScrollContainer" parent="Margin/Layout/Body"]
+[node name="OptionScroll" type="ScrollContainer" parent="Margin/Layout/Body" unique_id=644013591]
 custom_minimum_size = Vector2(320, 0)
 layout_mode = 2
 horizontal_scroll_mode = 0
 
-[node name="OptionList" type="VBoxContainer" parent="Margin/Layout/Body/OptionScroll"]
+[node name="OptionList" type="VBoxContainer" parent="Margin/Layout/Body/OptionScroll" unique_id=1632954544]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 8
 
-[node name="DetailPanel" type="PanelContainer" parent="Margin/Layout/Body"]
+[node name="DetailPanel" type="PanelContainer" parent="Margin/Layout/Body" unique_id=982392056]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="DetailMargin" type="MarginContainer" parent="Margin/Layout/Body/DetailPanel"]
+[node name="DetailMargin" type="MarginContainer" parent="Margin/Layout/Body/DetailPanel" unique_id=1522908447]
 layout_mode = 2
 theme_override_constants/margin_left = 24
 theme_override_constants/margin_top = 24
 theme_override_constants/margin_right = 24
 theme_override_constants/margin_bottom = 24
 
-[node name="DetailContent" type="VBoxContainer" parent="Margin/Layout/Body/DetailPanel/DetailMargin"]
+[node name="DetailContent" type="VBoxContainer" parent="Margin/Layout/Body/DetailPanel/DetailMargin" unique_id=1654492232]
 layout_mode = 2
 theme_override_constants/separation = 16
 
-[node name="Header" type="HBoxContainer" parent="Margin/Layout/Body/DetailPanel/DetailMargin/DetailContent"]
+[node name="Header" type="HBoxContainer" parent="Margin/Layout/Body/DetailPanel/DetailMargin/DetailContent" unique_id=27293881]
 layout_mode = 2
 theme_override_constants/separation = 20
 
-[node name="Portrait" type="TextureRect" parent="Margin/Layout/Body/DetailPanel/DetailMargin/DetailContent/Header"]
+[node name="Portrait" type="TextureRect" parent="Margin/Layout/Body/DetailPanel/DetailMargin/DetailContent/Header" unique_id=1540654758]
 custom_minimum_size = Vector2(140, 140)
 layout_mode = 2
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Meta" type="VBoxContainer" parent="Margin/Layout/Body/DetailPanel/DetailMargin/DetailContent/Header"]
+[node name="Meta" type="VBoxContainer" parent="Margin/Layout/Body/DetailPanel/DetailMargin/DetailContent/Header" unique_id=1934258323]
 layout_mode = 2
 size_flags_horizontal = 3
-alignment = 1
 theme_override_constants/separation = 8
+alignment = 1
 
-[node name="NameLabel" type="Label" parent="Margin/Layout/Body/DetailPanel/DetailMargin/DetailContent/Header/Meta"]
+[node name="NameLabel" type="Label" parent="Margin/Layout/Body/DetailPanel/DetailMargin/DetailContent/Header/Meta" unique_id=1895343147]
 layout_mode = 2
 theme_override_font_sizes/font_size = 28
 text = "Character"
 
-[node name="MaxHPLabel" type="Label" parent="Margin/Layout/Body/DetailPanel/DetailMargin/DetailContent/Header/Meta"]
+[node name="MaxHPLabel" type="Label" parent="Margin/Layout/Body/DetailPanel/DetailMargin/DetailContent/Header/Meta" unique_id=177452393]
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
 text = "Starting HP: 0"
 
-[node name="DescriptionLabel" type="Label" parent="Margin/Layout/Body/DetailPanel/DetailMargin/DetailContent"]
+[node name="DescriptionLabel" type="Label" parent="Margin/Layout/Body/DetailPanel/DetailMargin/DetailContent" unique_id=562202143]
 layout_mode = 2
 autowrap_mode = 3
 
-[node name="Separator" type="HSeparator" parent="Margin/Layout/Body/DetailPanel/DetailMargin/DetailContent"]
+[node name="Separator" type="HSeparator" parent="Margin/Layout/Body/DetailPanel/DetailMargin/DetailContent" unique_id=1844428693]
 layout_mode = 2
 
-[node name="DeckHeaderLabel" type="Label" parent="Margin/Layout/Body/DetailPanel/DetailMargin/DetailContent"]
+[node name="DeckHeaderLabel" type="Label" parent="Margin/Layout/Body/DetailPanel/DetailMargin/DetailContent" unique_id=140076958]
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
 text = "Starting Deck"
 
-[node name="DeckScroll" type="ScrollContainer" parent="Margin/Layout/Body/DetailPanel/DetailMargin/DetailContent"]
+[node name="DeckScroll" type="ScrollContainer" parent="Margin/Layout/Body/DetailPanel/DetailMargin/DetailContent" unique_id=644959147]
 layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="DeckList" type="VBoxContainer" parent="Margin/Layout/Body/DetailPanel/DetailMargin/DetailContent/DeckScroll"]
+[node name="DeckList" type="VBoxContainer" parent="Margin/Layout/Body/DetailPanel/DetailMargin/DetailContent/DeckScroll" unique_id=1733160042]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 6
 
-[node name="EmptyLabel" type="Label" parent="Margin/Layout/Body/DetailPanel/DetailMargin"]
+[node name="EmptyLabel" type="Label" parent="Margin/Layout/Body/DetailPanel/DetailMargin" unique_id=487353904]
 visible = false
 layout_mode = 2
+text = "No starting characters found"
 horizontal_alignment = 1
 vertical_alignment = 1
-text = "No starting characters found"
 
-[node name="BottomBar" type="HBoxContainer" parent="Margin/Layout"]
+[node name="BottomBar" type="HBoxContainer" parent="Margin/Layout" unique_id=1777369806]
 layout_mode = 2
 theme_override_constants/separation = 16
 
-[node name="BackButton" type="Button" parent="Margin/Layout/BottomBar"]
+[node name="BackButton" type="Button" parent="Margin/Layout/BottomBar" unique_id=58330901]
 custom_minimum_size = Vector2(140, 44)
 layout_mode = 2
 text = "Back"
 
-[node name="Spacer" type="Control" parent="Margin/Layout/BottomBar"]
+[node name="Spacer" type="Control" parent="Margin/Layout/BottomBar" unique_id=1431372401]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="SeedLabel" type="Label" parent="Margin/Layout/BottomBar"]
+[node name="SeedLabel" type="Label" parent="Margin/Layout/BottomBar" unique_id=1465446590]
 layout_mode = 2
 text = "Seed"
 
-[node name="SeedInput" type="LineEdit" parent="Margin/Layout/BottomBar"]
+[node name="SeedInput" type="LineEdit" parent="Margin/Layout/BottomBar" unique_id=1053206372]
 custom_minimum_size = Vector2(220, 44)
 layout_mode = 2
 placeholder_text = "Leave empty for random"
 
-[node name="StartButton" type="Button" parent="Margin/Layout/BottomBar"]
+[node name="StartButton" type="Button" parent="Margin/Layout/BottomBar" unique_id=521586382]
 custom_minimum_size = Vector2(160, 44)
 layout_mode = 2
 text = "Embark"
