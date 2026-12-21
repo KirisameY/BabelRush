@@ -26,7 +26,7 @@
                                    │ 订阅 INotifyPropertyChanged / 可通知集合
 ┌──────────────────────────────────▼───────────────────────────────────┐
 │  BabelRushR.Core                                                     │
-│  主干：GamePlay ─ Scene ─ Level ─ PlayerState                        │
+│  主干：App ─ GamePlay ─ Scene ─ Level ─ PlayerState                  │
 │  弱表扩展：Battle / BattleSettlement / CardDirector / DamageManager   │
 │  领域对象：Entity(Health/Damage) / Card / EntityAction / Numeric     │
 │  内容与数据：Contents / Data / Serializing / AttributedTypeScanner   │
@@ -41,6 +41,7 @@
 
 | 命名空间 | 职责 | 关键类型 |
 | --- | --- | --- |
+| `App` | 应用宿主、当前单局会话生命周期与开局入口 | `IApp` / `CommonApp`、`AppEvent` / `AppGamePlayStartedEvent` / `AppGamePlayEndedEvent` |
 | `Common` | 基础设施、扫描器、日志、序列化 | `ObservableObject`、`IUpdatable`、`AttributedTypeScanner`、`Logging`、`SerializingOptions` |
 | `GamePlay` | 一局游戏的根、玩家状态、开局信息、随机器、附加逻辑 | `IGamePlay` / `CommonGamePlay`、`IPlayerState` / `CommonPlayerState`、`GameStartInfo` / `GameStartInfos`、`GameRandoms`、`GamePlayAttachedLogicManager` |
 | `Battle` | 战斗状态、双方阵营、遇敌触发与战斗结算 | `Battle`、`BattleAttachment`、`BattleSide`、`BattleEndReason`、`BattleEvent` 分支、`BattleSettlement`、`EnemyEncounterTriggerObject`、`EnemyGroupExpression` |
@@ -99,10 +100,13 @@ DrainDeferredActions()        ← FIFO 排干帧末延迟队列（含执行期�
 
 ### 3. 事件总线分层
 
-所有游戏域事件均派生自 `GamePlayEvent : KirisameY.EventBus.BaseEvent`，借类型系统隔离不同域，防止业务事件与生命周期/UI 事件串线：
+所有领域事件均派生自 `KirisameY.EventBus.BaseEvent`，借类型系统隔离不同域，防止业务事件与生命周期/UI 事件串线：
 
 ```
 KirisameY.EventBus.BaseEvent
+ ├── AppEvent
+ │     ├── AppGamePlayStartedEvent(IGamePlay GamePlay)
+ │     └── AppGamePlayEndedEvent(IGamePlay GamePlay)
  └── GamePlayEvent
        ├── GamePlaySceneReplacedEvent(OldScene, NewScene)
        ├── PlayerStateEvent
@@ -231,6 +235,15 @@ KirisameY.EventBus.BaseEvent
   8. `finally` 统一释放所有包文件系统并按引用去重释放 `IDisposable` 加载器。
 - **数据注册表（`DataRegistrationManager`）**：内置 `[AutoContentsLoader("/data")]` 的 `DataLoader` 在创建时复用 `AttributedTypeScanner` 扫描 `[DataRegisterInitialize]` 并通过 `RuntimeHelpers.RunClassConstructor` 触发所有静态注册表初始化（当前含 `CardType`、`CardPool`、`LootTable`、`GameStartInfos`、`EntityType`、`EntityBehaviorType`、`EntityActionType`、`RoomDefinition`、`LevelDefinition`），在 `DataLoader.Dispose()` 时触发 `RegisterDone` 冻结注册表。
 - **TOML 反序列化配置收集（`SerializingOptions.CollectOptions()`）**：一次性扫描 `[TomlBaseType<TBase>("disc")]`、`[TomlConverterFor]` / `ICollectableConverter<TSelf>`（后者优先）、`[TomlTypeInfo]` + `ICollectableTypeInfo<TSelf>`。扫描复用 `AttributedTypeScanner`（只扫 Core 及直接引用 Core 的非动态程序集，按程序集名 → 类型全名稳定排序）。
+
+### 11. App：应用宿主与单局会话生命周期
+
+`IApp` / `CommonApp`（[IApp.cs](../BabelRushR.Core/App/IApp.cs)、[CommonApp.cs](../BabelRushR.Core/App/CommonApp.cs)、[AppEvents.cs](../BabelRushR.Core/App/AppEvents.cs)）位于 `IGamePlay` 之上，统一托管当前活跃单局的创建、替换、结束、帧推进与释放：
+
+- 构造接收可选的 `gamePlayFactory`（默认 `CommonGamePlay.Create`）与 `startInfosProvider`（默认 `GameStartInfos.Registry.Values`），暴露 `ActiveGamePlay`、`IsInGame`、`AvailableGameStartInfos` 与独立的 `EventBus<AppEvent>`。
+- **`StartGamePlay(seed, startInfo)`**：先调用工厂创建新局（避免工厂抛异常破坏旧会话），再写入新 `ActiveGamePlay` 并发出 `ActiveGamePlay` / `IsInGame` 属性通知；若存在旧局，先发布 `AppGamePlayEndedEvent(old)` 再释放旧局，最后发布 `AppGamePlayStartedEvent(next)`。
+- **`EndGamePlay()` / `Dispose()`**：严格保证「先清空并通知 `ActiveGamePlay` / `IsInGame` → 再发布 `AppGamePlayEndedEvent` → 最后释放旧 `IGamePlay`」，确保订阅者在回调中读取到的旧局尚未释放；`Dispose()` 幂等且在释放活跃局后再触发 `Disposing`，释放后调用 `StartGamePlay` 抛 `ObjectDisposedException`。
+- **`Update(delta)`**：忽略已释放、非有限值或 `<= 0` 的 `delta`，其余转发给当前 `ActiveGamePlay`。
 
 ---
 
