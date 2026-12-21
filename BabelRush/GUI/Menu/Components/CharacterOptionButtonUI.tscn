@@ -1,0 +1,10 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://GUI/Menu/Components/CharacterOptionButtonUI.cs" id="1_charoptbtn"]
+
+[node name="CharacterOptionButtonUI" type="Button"]
+custom_minimum_size = Vector2(0, 52)
+toggle_mode = true
+alignment = 0
+clip_text = true
+script = ExtResource("1_charoptbtn")

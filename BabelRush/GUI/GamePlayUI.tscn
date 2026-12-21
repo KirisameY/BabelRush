@@ -33,7 +33,7 @@ offset_top = 16.0
 offset_right = -16.0
 offset_bottom = 52.0
 grow_horizontal = 0
-text = "Main Menu"
+text = "core:ui.gameplay.return_to_menu"
 
 [node name="HandCardsUI" parent="HUD" unique_id=65172584 instance=ExtResource("3_handcards")]
 

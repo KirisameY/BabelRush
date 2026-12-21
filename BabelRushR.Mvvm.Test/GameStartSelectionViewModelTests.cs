@@ -3,6 +3,7 @@ using BabelRushR.Core.Entity.Types;
 using BabelRushR.Core.GamePlay;
 using BabelRushR.Mvvm.ViewModels;
 
+using KirisameY.NotifiableCollections.Collections;
 using KirisameY.Registration.Data;
 
 namespace BabelRushR.Mvvm.Test;
@@ -17,6 +18,7 @@ public class GameStartSelectionViewModelTests
     {
         using var vm = new GameStartSelectionViewModel([]);
 
+        Assert.IsAssignableFrom<IReadOnlyNotifiableList<GameStartOptionViewModel>>(vm.Options);
         Assert.Empty(vm.Options);
         Assert.Null(vm.SelectedOption);
         Assert.False(vm.CanStart);
@@ -41,6 +43,9 @@ public class GameStartSelectionViewModelTests
             vm.Options.Select(o => o.DisplayKey));
         Assert.NotNull(vm.SelectedOption);
         Assert.Same(core, vm.SelectedOption.Source);
+        Assert.True(vm.Options[0].IsSelected);
+        Assert.False(vm.Options[1].IsSelected);
+        Assert.False(vm.Options[2].IsSelected);
         Assert.True(vm.CanStart);
     }
 
@@ -53,15 +58,21 @@ public class GameStartSelectionViewModelTests
 
         using var vm = new GameStartSelectionViewModel([first, second], key => new RecordEntityType(key, 20));
         var recorded = NotificationRecorder.PropertyNames(vm);
+        var firstOptEvents = NotificationRecorder.PropertyNames(vm.Options[0]);
+        var secondOptEvents = NotificationRecorder.PropertyNames(vm.Options[1]);
 
         Assert.False(vm.Select(foreign));
         Assert.Same(first, vm.SelectedOption!.Source);
         Assert.Empty(recorded);
 
-        Assert.True(vm.Select(vm.Options[1]));
+        vm.Options[1].Select();
         Assert.Same(second, vm.SelectedOption.Source);
+        Assert.False(vm.Options[0].IsSelected);
+        Assert.True(vm.Options[1].IsSelected);
         Assert.Contains(nameof(GameStartSelectionViewModel.SelectedOption), recorded);
         Assert.Contains(nameof(GameStartSelectionViewModel.CanStart), recorded);
+        Assert.Contains(nameof(GameStartOptionViewModel.IsSelected), firstOptEvents);
+        Assert.Contains(nameof(GameStartOptionViewModel.IsSelected), secondOptEvents);
     }
 
     [Fact]
@@ -106,6 +117,7 @@ public class GameStartSelectionViewModelTests
 
         var option = new GameStartOptionViewModel(info, key => new RecordEntityType(key, 25));
 
+        Assert.IsAssignableFrom<IReadOnlyNotifiableList<StartingDeckEntryViewModel>>(option.StartingDeck);
         Assert.Equal(
             [new StartingDeckEntryViewModel(strike, 5), new StartingDeckEntryViewModel(defend, 1)],
             option.StartingDeck);
@@ -121,16 +133,16 @@ public class GameStartSelectionViewModelTests
             entityTypeResolver: key => new RecordEntityType(key, 20),
             randomSeedFactory: () => 987654321UL);
 
-        vm.SeedText = "   ";
+        vm.SetSeedText("   ");
         Assert.True(vm.TryResolveStartRequest(out var resolved, out var randomSeed));
         Assert.Same(info, resolved);
         Assert.Equal(987654321UL, randomSeed);
 
-        vm.SeedText = " 42 ";
+        vm.SetSeedText(" 42 ");
         Assert.True(vm.TryResolveStartRequest(out _, out var numericSeed));
         Assert.Equal(42UL, numericSeed);
 
-        vm.SeedText = "babel-seed";
+        vm.SetSeedText("babel-seed");
         Assert.True(vm.TryResolveStartRequest(out _, out var textSeed1));
         Assert.True(vm.TryResolveStartRequest(out _, out var textSeed2));
         Assert.Equal(textSeed1, textSeed2);

@@ -1,4 +1,6 @@
-﻿using KirisameY.BindingBridge.Binder;
+﻿using Godot;
+
+using KirisameY.BindingBridge.Binder;
 using KirisameY.BindingBridge.CollectionBinding.Resolver;
 
 namespace BabelRushR.Game.Binding;
@@ -10,5 +12,6 @@ public static class DataBinding
            .WithCollectionSourceFallbackResolver(
                 new NotifiableCollectionSourceEndpointResolver(DefaultCollectionEndpointSourceResolver.Instance)
             )
+           .WithCollectionTargetResolver(typeof(Container), ContainerCollectionTargetEndpointResolver.Instance)
            .Build();
 }

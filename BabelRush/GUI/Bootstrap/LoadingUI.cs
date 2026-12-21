@@ -2,7 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 
+using BabelRushR.Game.Binding;
+
 using Godot;
+
+using KirisameY.BindingBridge;
 
 namespace BabelRushR.Game.GUI.Bootstrap;
 
@@ -18,6 +22,10 @@ public partial class LoadingUI : Control
 
     public event Action? QuitRequested;
 
+    public override void _EnterTree() => Rebind();
+
+    public override void _ExitTree() => Unbind();
+
     #endregion
 
 
@@ -31,12 +39,34 @@ public partial class LoadingUI : Control
     #endregion
 
 
+    #region Binding
+
+    private readonly List<IBindHandle> _binds = [];
+
+    private void Rebind()
+    {
+        Unbind();
+        _binds.Add(
+            DataBinding.Binder.BindEvent(QuitButton, nameof(Button.Pressed), this, ui => (Action)ui.OnQuitPressed)
+        );
+    }
+
+    private void Unbind()
+    {
+        _binds.ForEach(b => b.Dispose());
+        _binds.Clear();
+    }
+
+    private void OnQuitPressed() => QuitRequested?.Invoke();
+
+    #endregion
+
+
     public override void _Ready()
     {
         TitleLabel.Text  = TranslateOrFallback("core:ui.loading.title", "Babel Rush");
         StatusLabel.Text = TranslateOrFallback("core:ui.loading.solving_content_packs", "Scanning content packs...");
         QuitButton.Text  = TranslateOrFallback("core:ui.loading.quit", "Quit");
-        QuitButton.Pressed += () => QuitRequested?.Invoke();
     }
 
     public void SetProgress(IReadOnlyList<string> stage)
@@ -63,13 +93,14 @@ public partial class LoadingUI : Control
 
     public void ShowError(string message)
     {
-        StatusLabel.Text = TranslateOrFallback("core:ui.loading.failed", "Startup failed");
-        ErrorLabel.Text  = message;
+        StatusLabel.Text   = TranslateOrFallback("core:ui.loading.failed", "Startup failed");
+        ErrorLabel.Text    = message;
         ErrorLabel.Visible = true;
         QuitButton.Text    = TranslateOrFallback("core:ui.loading.quit", "Quit");
         QuitButton.Visible = true;
     }
 
+    // 启动加载界面在 core 内容包加载完成前就会显示，需要保留回退文案。
     private static string TranslateOrFallback(string key, string fallback)
     {
         var translated = TranslationServer.Translate(key);

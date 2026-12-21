@@ -1,7 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 
+using BabelRushR.Game.Binding;
+
 using Godot;
+
+using KirisameY.BindingBridge;
 
 namespace BabelRushR.Game.GUI.Menu;
 
@@ -18,31 +23,43 @@ public partial class MainMenuUI : Control
     public event Action? StartGameRequested;
     public event Action? QuitRequested;
 
+    public override void _EnterTree() => Rebind();
+
+    public override void _ExitTree() => Unbind();
+
     #endregion
 
 
     #region Nodes
 
-    private Label TitleLabel => field ??= GetNode<Label>("Center/Panel/TitleLabel");
     private Button StartGameButton => field ??= GetNode<Button>("Center/Panel/StartGameButton");
     private Button QuitButton => field ??= GetNode<Button>("Center/Panel/QuitButton");
 
     #endregion
 
 
-    public override void _Ready()
-    {
-        TitleLabel.Text      = TranslateOrFallback("core:ui.menu.title", "Babel Rush");
-        StartGameButton.Text = TranslateOrFallback("core:ui.menu.start_game", "Start Game");
-        QuitButton.Text      = TranslateOrFallback("core:ui.menu.quit", "Quit");
+    #region Binding
 
-        StartGameButton.Pressed += () => StartGameRequested?.Invoke();
-        QuitButton.Pressed      += () => QuitRequested?.Invoke();
+    private readonly List<IBindHandle> _binds = [];
+
+    private void Rebind()
+    {
+        Unbind();
+        _binds.AddRange(
+            DataBinding.Binder.BindEvent(StartGameButton, nameof(Button.Pressed), this, ui => (Action)ui.OnStartGamePressed),
+            DataBinding.Binder.BindEvent(QuitButton, nameof(Button.Pressed), this, ui => (Action)ui.OnQuitPressed)
+        );
     }
 
-    private static string TranslateOrFallback(string key, string fallback)
+    private void Unbind()
     {
-        var translated = TranslationServer.Translate(key);
-        return translated == key ? fallback : translated;
+        _binds.ForEach(b => b.Dispose());
+        _binds.Clear();
     }
+
+    private void OnStartGamePressed() => StartGameRequested?.Invoke();
+
+    private void OnQuitPressed() => QuitRequested?.Invoke();
+
+    #endregion
 }

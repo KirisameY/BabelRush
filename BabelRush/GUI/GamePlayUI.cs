@@ -21,14 +21,6 @@ public partial class GamePlayUI : Node
 
     public event Action? ReturnToMenuRequested;
 
-    public override void _Ready()
-    {
-        var translated = TranslationServer.Translate("core:ui.gameplay.return_to_menu");
-        ReturnToMenuButton.Text     =  translated == "core:ui.gameplay.return_to_menu" ? "Main Menu" : translated;
-        ReturnToMenuButton.Visible  =  ShowReturnToMenu;
-        ReturnToMenuButton.Pressed  += () => ReturnToMenuRequested?.Invoke();
-    }
-
     public override void _EnterTree() => Rebind();
 
     public override void _ExitTree() => Unbind();
@@ -83,6 +75,14 @@ public partial class GamePlayUI : Node
     private void Rebind()
     {
         Unbind();
+
+        ReturnToMenuButton.Visible = ShowReturnToMenu;
+        _binds.Add(
+            DataBinding.Binder.BindEvent(
+                ReturnToMenuButton, nameof(Button.Pressed), this, ui => (Action)ui.OnReturnToMenuPressed
+            )
+        );
+
         if (ViewModel is not { } viewModel) return;
 
         _binds.AddRange(
@@ -108,6 +108,8 @@ public partial class GamePlayUI : Node
         _binds.ForEach(b => b.Dispose());
         _binds.Clear();
     }
+
+    private void OnReturnToMenuPressed() => ReturnToMenuRequested?.Invoke();
 
     #endregion
 }

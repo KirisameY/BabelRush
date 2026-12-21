@@ -2,22 +2,31 @@ using System.Collections.Immutable;
 
 using BabelRushR.Core.Entity.Types;
 using BabelRushR.Core.GamePlay;
+using BabelRushR.Mvvm.Infrastructure;
 
+using KirisameY.NotifiableCollections.Collections;
 using KirisameY.Registration.Data;
 
 namespace BabelRushR.Mvvm.ViewModels;
 
 public sealed record StartingDeckEntryViewModel(RegKey CardKey, int Count);
 
-public sealed class GameStartOptionViewModel
+public sealed class GameStartOptionViewModel : ViewModelBase
 {
-    public GameStartOptionViewModel(GameStartInfo source, Func<RegKey, IEntityType>? entityTypeResolver = null)
+    private readonly Action<GameStartOptionViewModel>? _onSelect;
+    private readonly NotifiableList<StartingDeckEntryViewModel> _startingDeck;
+
+    public GameStartOptionViewModel(
+        GameStartInfo source,
+        Func<RegKey, IEntityType>? entityTypeResolver = null,
+        Action<GameStartOptionViewModel>? onSelect = null)
     {
-        Source = source;
-        MaxHP  = ResolveMaxHP(source, entityTypeResolver);
+        Source    = source;
+        _onSelect = onSelect;
+        MaxHP     = ResolveMaxHP(source, entityTypeResolver);
 
         var (deck, total) = AggregateDeck(source.StartingDeck);
-        StartingDeck   = deck;
+        _startingDeck  = [.. deck];
         TotalCardCount = total;
     }
 
@@ -29,9 +38,18 @@ public sealed class GameStartOptionViewModel
 
     public int MaxHP { get; }
 
-    public ImmutableArray<StartingDeckEntryViewModel> StartingDeck { get; }
+    public IReadOnlyNotifiableList<StartingDeckEntryViewModel> StartingDeck =>
+        field ??= _startingDeck.AsReadOnlyNotifiableList();
 
     public int TotalCardCount { get; }
+
+    public bool IsSelected
+    {
+        get;
+        internal set => SetProperty(ref field, value);
+    }
+
+    public void Select() => _onSelect?.Invoke(this);
 
     private static int ResolveMaxHP(GameStartInfo source, Func<RegKey, IEntityType>? entityTypeResolver)
     {
@@ -47,7 +65,7 @@ public sealed class GameStartOptionViewModel
         };
     }
 
-    private static (ImmutableArray<StartingDeckEntryViewModel> Deck, int Total) AggregateDeck(
+    private static (List<StartingDeckEntryViewModel> Deck, int Total) AggregateDeck(
         ImmutableList<GameStartInfo.CardEntry> entries)
     {
         var order = new List<RegKey>();
@@ -71,10 +89,10 @@ public sealed class GameStartOptionViewModel
             total += entry.Count;
         }
 
-        var builder = ImmutableArray.CreateBuilder<StartingDeckEntryViewModel>(order.Count);
+        var deck = new List<StartingDeckEntryViewModel>(order.Count);
         foreach (var cardKey in order)
-            builder.Add(new StartingDeckEntryViewModel(cardKey, counts[cardKey]));
+            deck.Add(new StartingDeckEntryViewModel(cardKey, counts[cardKey]));
 
-        return (builder.MoveToImmutable(), total);
+        return (deck, total);
     }
 }

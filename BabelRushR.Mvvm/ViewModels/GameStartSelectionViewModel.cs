@@ -7,6 +7,7 @@ using BabelRushR.Core.Entity.Types;
 using BabelRushR.Core.GamePlay;
 using BabelRushR.Mvvm.Infrastructure;
 
+using KirisameY.NotifiableCollections.Collections;
 using KirisameY.Registration.Data;
 
 namespace BabelRushR.Mvvm.ViewModels;
@@ -14,6 +15,7 @@ namespace BabelRushR.Mvvm.ViewModels;
 public sealed class GameStartSelectionViewModel : ViewModelBase
 {
     private readonly Func<ulong> _randomSeedFactory;
+    private readonly NotifiableList<GameStartOptionViewModel> _options;
 
     public GameStartSelectionViewModel(
         IEnumerable<GameStartInfo> startInfos,
@@ -21,24 +23,28 @@ public sealed class GameStartSelectionViewModel : ViewModelBase
         Func<ulong>? randomSeedFactory = null)
     {
         _randomSeedFactory = randomSeedFactory ?? DefaultRandomSeed;
-        Options =
+        _options =
         [
             .. startInfos
               .OrderBy(info => info.ID.ToString(), StringComparer.Ordinal)
-              .Select(info => new GameStartOptionViewModel(info, entityTypeResolver)),
+              .Select(info => new GameStartOptionViewModel(info, entityTypeResolver, option => Select(option))),
         ];
-        SelectedOption = Options.Count > 0 ? Options[0] : null;
+        SelectedOption = _options.Count > 0 ? _options[0] : null;
     }
 
-    public IReadOnlyList<GameStartOptionViewModel> Options { get; }
+    public IReadOnlyNotifiableList<GameStartOptionViewModel> Options =>
+        field ??= _options.AsReadOnlyNotifiableList();
 
     public GameStartOptionViewModel? SelectedOption
     {
         get;
         private set
         {
-            if (value is not null && !Options.Contains(value)) return;
+            if (value is not null && !_options.Contains(value)) return;
+            var old = field;
             if (!SetProperty(ref field, value)) return;
+            if (old is not null) old.IsSelected = false;
+            if (value is not null) value.IsSelected = true;
             OnPropertyChanged(nameof(CanStart));
         }
     }
@@ -51,9 +57,11 @@ public sealed class GameStartSelectionViewModel : ViewModelBase
         set => SetProperty(ref field, value ?? string.Empty);
     } = string.Empty;
 
+    public void SetSeedText(string text) => SeedText = text;
+
     public bool Select(GameStartOptionViewModel option)
     {
-        if (!Options.Contains(option)) return false;
+        if (!_options.Contains(option)) return false;
         SelectedOption = option;
         return true;
     }
