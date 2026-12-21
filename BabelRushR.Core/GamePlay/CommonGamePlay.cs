@@ -38,7 +38,7 @@ public class CommonGamePlay : ObservableObject, IGamePlay
         return gamePlay;
     }
 
-    public static CommonGamePlay Create(ulong seed, IGameStartInfo startInfo)
+    public static CommonGamePlay Create(ulong seed, GameStartInfo startInfo)
     {
         var pcEntity = startInfo.CreatePlayerEntity();
         var gamePlay = new CommonGamePlay

@@ -26,20 +26,19 @@ public class GameStartInfoTests
     private static ulong NextSeed() => (ulong)Interlocked.Increment(ref _nextSeed);
 
     [Fact]
-    public void Placeholder_GameStartInfo_Is_Shared_And_Valid()
+    public void Fallback_GameStartInfo_Is_Shared_And_Valid()
     {
-        var info = PlaceHolderGameStartInfo.Instance;
+        var info = GameStartInfo.Fallback;
 
-        Assert.Same(info, PlaceHolderGameStartInfo.Instance);
+        Assert.Same(info, GameStartInfo.Fallback);
         Assert.Equal(RegKey.From("core", "404"), info.ID);
         Assert.Same(PlaceHolderLevelDefinition.Instance, info.GetInitialLevel());
         Assert.Empty(info.CreateStartingCards());
         Assert.NotNull(info.CreatePlayerEntity());
-        Assert.Same(info, GameStartInfo.Fallback);
     }
 
     [Fact]
-    public void RecordGameStartInfo_Deserializes_From_Toml_With_Defaults_And_Namespace()
+    public void GameStartInfo_Deserializes_From_Toml_With_Defaults_And_Namespace()
     {
         const string toml = """
                             id = "knight"
@@ -55,7 +54,7 @@ public class GameStartInfoTests
                             """;
 
         var options = SerializingOptions.WithDefaultNamespace("pack");
-        var info = Assert.IsType<RecordGameStartInfo>(TomlSerializer.Deserialize<IGameStartInfo>(toml, options));
+        var info = TomlSerializer.Deserialize<GameStartInfo>(toml, options)!;
 
         Assert.Equal(RegKey.From("pack", "knight"), info.ID);
         Assert.Equal(RegKey.From("pack", "hero"), info.PlayerEntity);
@@ -74,7 +73,7 @@ public class GameStartInfoTests
     }
 
     [Fact]
-    public void RecordGameStartInfo_Allows_Omitting_StartingDeck()
+    public void GameStartInfo_Allows_Omitting_StartingDeck()
     {
         const string toml = """
                             id = "minimal"
@@ -83,7 +82,7 @@ public class GameStartInfoTests
                             """;
 
         var options = SerializingOptions.WithDefaultNamespace("pack");
-        var info = Assert.IsType<RecordGameStartInfo>(TomlSerializer.Deserialize<IGameStartInfo>(toml, options));
+        var info = TomlSerializer.Deserialize<GameStartInfo>(toml, options)!;
 
         Assert.Empty(info.StartingDeck);
         Assert.Empty(info.CreateStartingCards());
@@ -110,7 +109,7 @@ public class GameStartInfoTests
         env.Load();
 
         using var _freeze = RegistryTestAccessor.FreezeTemporarily(GameStartInfo.Registry);
-        var loaded = Assert.IsType<RecordGameStartInfo>(GameStartInfo.Registry[RegKey.From("start-pack-e2e", "demo")]);
+        var loaded = GameStartInfo.Registry[RegKey.From("start-pack-e2e", "demo")];
         Assert.Equal(RegKey.From("start-pack-e2e", "hero"), loaded.PlayerEntity);
         Assert.Equal(RegKey.From("start-pack-e2e", "floor_1"), loaded.InitialLevel);
         Assert.Single(loaded.StartingDeck);
@@ -139,7 +138,7 @@ public class GameStartInfoTests
         using var _freezeLevel = RegistryTestAccessor.FreezeTemporarily(LevelDefinition.Registry);
         using var _freezeCard = RegistryTestAccessor.FreezeTemporarily(CardType.Registry);
 
-        var startInfo = new RecordGameStartInfo(
+        var startInfo = new GameStartInfo(
             RegKey.From("test", "run"),
             heroKey,
             levelKey,
