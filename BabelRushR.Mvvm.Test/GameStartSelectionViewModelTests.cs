@@ -1,3 +1,5 @@
+using BabelRushR.Core.App;
+using BabelRushR.Core.App.States;
 using BabelRushR.Core.Entity;
 using BabelRushR.Core.Entity.Types;
 using BabelRushR.Core.GamePlay;
@@ -13,10 +15,21 @@ public class GameStartSelectionViewModelTests
     private static GameStartInfo CreateInfo(string ns, string key, string entityKey = "hero", params GameStartInfo.CardEntry[] deck) =>
         new(RegKey.From(ns, key), RegKey.From(ns, entityKey), RegKey.From("core", "404"), [.. deck]);
 
+    private static GameStartSelectionAppState CreateState(
+        IEnumerable<GameStartInfo> startInfos,
+        Func<RegKey, IEntityType>? entityTypeResolver = null,
+        Func<ulong>? randomSeedFactory = null,
+        Func<ulong, GameStartInfo, IGamePlay>? gamePlayFactory = null) =>
+        new(new GameFlowOptions(
+            GamePlayFactory: gamePlayFactory ?? ((seed, _) => CommonGamePlay.Create(seed, new TestEntity(maxHP: 10))),
+            StartInfosProvider: () => startInfos,
+            EntityTypeResolver: entityTypeResolver,
+            RandomSeedFactory: randomSeedFactory));
+
     [Fact]
     public void Empty_StartInfos_Leaves_Selection_Empty_And_Disables_Start()
     {
-        using var vm = new GameStartSelectionViewModel([]);
+        using var vm = new GameStartSelectionViewModel(CreateState([]));
 
         Assert.IsAssignableFrom<IReadOnlyNotifiableList<GameStartOptionViewModel>>(vm.Options);
         Assert.Empty(vm.Options);
@@ -35,8 +48,7 @@ public class GameStartSelectionViewModelTests
         var core = CreateInfo("core", "beta");
 
         using var vm = new GameStartSelectionViewModel(
-            [zeta, alpha, core],
-            entityTypeResolver: key => new RecordEntityType(key, 30));
+            CreateState([zeta, alpha, core], entityTypeResolver: key => new RecordEntityType(key, 30)));
 
         Assert.Equal(
             [core.ID, alpha.ID, zeta.ID],
@@ -56,7 +68,8 @@ public class GameStartSelectionViewModelTests
         var second = CreateInfo("pack", "b");
         var foreign = new GameStartOptionViewModel(CreateInfo("pack", "c"), key => new RecordEntityType(key, 10));
 
-        using var vm = new GameStartSelectionViewModel([first, second], key => new RecordEntityType(key, 20));
+        using var vm = new GameStartSelectionViewModel(
+            CreateState([first, second], entityTypeResolver: key => new RecordEntityType(key, 20)));
         var recorded = NotificationRecorder.PropertyNames(vm);
         var firstOptEvents = NotificationRecorder.PropertyNames(vm.Options[0]);
         var secondOptEvents = NotificationRecorder.PropertyNames(vm.Options[1]);
@@ -129,9 +142,10 @@ public class GameStartSelectionViewModelTests
     {
         var info = CreateInfo("pack", "hero");
         using var vm = new GameStartSelectionViewModel(
-            [info],
-            entityTypeResolver: key => new RecordEntityType(key, 20),
-            randomSeedFactory: () => 987654321UL);
+            CreateState(
+                [info],
+                entityTypeResolver: key => new RecordEntityType(key, 20),
+                randomSeedFactory: () => 987654321UL));
 
         vm.SetSeedText("   ");
         Assert.True(vm.TryResolveStartRequest(out var resolved, out var randomSeed));
@@ -150,36 +164,44 @@ public class GameStartSelectionViewModelTests
     }
 
     [Fact]
-    public void Back_And_Start_Forward_Callbacks_Guard_Empty_And_Stop_After_Dispose()
+    public void Back_And_Start_Transition_App_Guard_Empty_And_Stop_After_Dispose()
     {
-        var backCount = 0;
         var started = new List<(ulong Seed, GameStartInfo Info)>();
-
-        using var emptyVm = new GameStartSelectionViewModel(
-            [],
-            onBack: () => backCount++,
-            onStart: (seed, info) => started.Add((seed, info)));
+        var emptyState = CreateState([], gamePlayFactory: (seed, info) =>
+        {
+            started.Add((seed, info));
+            return CommonGamePlay.Create(seed, new TestEntity(maxHP: 10));
+        });
+        using var emptyApp = new CommonApp(emptyState);
+        using var emptyVm = new GameStartSelectionViewModel(emptyState);
         emptyVm.Start();
         Assert.Empty(started);
         emptyVm.Back();
-        Assert.Equal(1, backCount);
+        Assert.IsType<MainMenuAppState>(emptyApp.CurrentState);
 
         var info = CreateInfo("pack", "hero");
-        var vm = new GameStartSelectionViewModel(
+        var state = CreateState(
             [info],
             entityTypeResolver: key => new RecordEntityType(key, 20),
             randomSeedFactory: () => 77UL,
-            onBack: () => backCount++,
-            onStart: (seed, startInfo) => started.Add((seed, startInfo)));
-
-        vm.Start();
-        Assert.Equal([(77UL, info)], started);
+            gamePlayFactory: (seed, startInfo) =>
+            {
+                started.Add((seed, startInfo));
+                return CommonGamePlay.Create(seed, new TestEntity(maxHP: 10));
+            });
+        using var app = new CommonApp(state);
+        var vm = new GameStartSelectionViewModel(state);
 
         vm.Dispose();
         vm.Back();
         vm.Start();
-        Assert.Equal(1, backCount);
-        Assert.Single(started);
+        Assert.Same(state, app.CurrentState);
+        Assert.Empty(started);
+
+        using var activeVm = new GameStartSelectionViewModel(state);
+        activeVm.Start();
+        Assert.IsType<GamePlayAppState>(app.CurrentState);
+        Assert.Equal([(77UL, info)], started);
     }
 
     private sealed class CustomEntityType(RegKey id, int maxHP) : IEntityType

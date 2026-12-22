@@ -176,22 +176,27 @@ public class GamePlayViewModelTests
     }
 
     [Fact]
-    public void ReturnToMenu_Reflects_Callback_Presence_And_Stops_After_Dispose()
+    public void Abandon_Requests_Defeat_Finish_And_Stops_After_Dispose()
     {
-        var gamePlay = CommonGamePlay.Create((ulong)Random.Shared.NextInt64(), new TestEntity(maxHP: 10));
-        using var withoutCallback = new GamePlayViewModel(gamePlay);
-        Assert.False(withoutCallback.CanReturnToMenu);
-        withoutCallback.ReturnToMenu();
+        var results = new List<GamePlayResult>();
+        var gamePlay = CommonGamePlay.Create(42UL, new TestEntity(maxHP: 10));
+        gamePlay.Finishing += results.Add;
+        var viewModel = new GamePlayViewModel(gamePlay);
 
-        var count = 0;
-        var withCallback = new GamePlayViewModel(gamePlay, () => count++);
-        Assert.True(withCallback.CanReturnToMenu);
-        withCallback.ReturnToMenu();
-        Assert.Equal(1, count);
+        viewModel.Dispose();
+        viewModel.Abandon();
+        gamePlay.Update(0.5);
+        Assert.Empty(results);
 
-        withCallback.Dispose();
-        withCallback.ReturnToMenu();
-        Assert.Equal(1, count);
+        using var active = new GamePlayViewModel(gamePlay);
+        active.Abandon();
+        Assert.Empty(results);
+
+        gamePlay.Update(0.25);
+        var result = Assert.Single(results);
+        Assert.Equal(GamePlayOutcome.Defeat, result.Outcome);
+        Assert.Equal(42UL, result.Seed);
+        Assert.Equal(0.75, result.ElapsedTime, 10);
     }
 
     /// <summary>
