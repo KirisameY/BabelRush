@@ -1,6 +1,8 @@
+using System;
 using System.Collections.Generic;
 
 using BabelRushR.Core.App;
+using BabelRushR.Core.App.States;
 using BabelRushR.Game.Binding;
 using BabelRushR.Game.GUI;
 using BabelRushR.Mvvm.ViewModels;
@@ -15,29 +17,18 @@ namespace BabelRushR.Game;
 
 public partial class Main : Node
 {
-    private readonly List<IBindHandle> _binds = [];
-    private CommonApp? _app;
-    private AppViewModel? _appViewModel;
-    private Node? _currentView;
-
-    private IScreenViewModel? CurrentScreen
-    {
-        get;
-        [UsedImplicitly] set
-        {
-            if (ReferenceEquals(field, value)) return;
-            field = value;
-            MountScreen(value);
-        }
-    }
+    #region Lifetime
 
     public override void _Ready()
     {
-        _app          = new CommonApp();
-        _appViewModel = new AppViewModel(_app, onQuit: () => GetTree().Quit());
-        _binds.Add(
+        _app          = new CommonApp(new MainMenuAppState());
+        _appViewModel = new AppViewModel(_app);
+        _binds.AddRange(
             DataBinding.Binder.BindPropertyOneWay(
                 _appViewModel, vm => vm.CurrentScreen, this, ui => ui.CurrentScreen
+            ),
+            DataBinding.Binder.BindEvent(
+                _appViewModel, nameof(AppViewModel.QuitRequested), this, ui => (Action)ui.QuitGame
             )
         );
     }
@@ -59,6 +50,29 @@ public partial class Main : Node
         _app = null;
     }
 
+    #endregion
+
+
+    #region Host & Screens
+
+    private readonly List<IBindHandle> _binds = [];
+    private CommonApp? _app;
+    private AppViewModel? _appViewModel;
+    private Node? _currentView;
+
+    private IScreenViewModel? CurrentScreen
+    {
+        get;
+        [UsedImplicitly] set
+        {
+            if (ReferenceEquals(field, value)) return;
+            field = value;
+            MountScreen(value);
+        }
+    }
+
+    private void QuitGame() => GetTree().Quit();
+
     private void MountScreen(IScreenViewModel? screen)
     {
         if (_currentView is { } oldView)
@@ -74,4 +88,6 @@ public partial class Main : Node
         _currentView = nextView;
         AddChild(nextView);
     }
+
+    #endregion
 }

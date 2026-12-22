@@ -33,5 +33,11 @@ public static class ScreenViews
                 ui.ViewModel = viewModel;
                 return ui;
             });
+            dispatch.Register<GamePlaySettlementViewModel>(viewModel =>
+            {
+                var ui = GamePlaySettlementUI.New();
+                ui.ViewModel = viewModel;
+                return ui;
+            });
         });
 }

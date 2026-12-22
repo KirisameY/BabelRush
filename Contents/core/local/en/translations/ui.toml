@@ -28,4 +28,14 @@ start = "Embark"
 empty = "No starting characters found"
 
 [ui.gameplay]
+abandon = "Abandon Run"
+
+[ui.settlement]
+victory = "Victory"
+defeat = "Defeat"
+character = "Character: {0}"
+seed = "Seed: {0}"
+elapsed_time = "Time: {0}s"
+restart = "Play Again"
+restart_same_seed = "Retry Seed"
 return_to_menu = "Main Menu"

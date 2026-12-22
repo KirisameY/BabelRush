@@ -28,4 +28,14 @@ start = "出发"
 empty = "未找到可用的开局角色"
 
 [ui.gameplay]
+abandon = "放弃本局"
+
+[ui.settlement]
+victory = "胜利"
+defeat = "战败"
+character = "角色：{0}"
+seed = "种子：{0}"
+elapsed_time = "用时：{0} 秒"
+restart = "再来一局"
+restart_same_seed = "同种子重试"
 return_to_menu = "返回主界面"

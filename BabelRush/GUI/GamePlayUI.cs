@@ -26,17 +26,13 @@ public partial class GamePlayUI : Node
     #endregion
 
 
-    #region Nodes & Properties
+    #region Nodes
 
     private SceneUI SceneUI => field ??= GetNode<SceneUI>("Scene");
-
     private HandCardsUI HandCardsUI => field ??= GetNode<HandCardsUI>("HUD/HandCardsUI");
-
     private Label TimeLabel => field ??= GetNode<Label>("HUD/TimeLabel");
-
     private Label DeltaTimeLabel => field ??= GetNode<Label>("HUD/DeltaTimeLabel");
-
-    private Button ReturnToMenuButton => field ??= GetNode<Button>("HUD/ReturnToMenuButton");
+    private Button AbandonButton => field ??= GetNode<Button>("HUD/AbandonButton");
 
     #endregion
 
@@ -63,16 +59,14 @@ public partial class GamePlayUI : Node
 
         if (ViewModel is not { } viewModel)
         {
-            ReturnToMenuButton.Visible = false;
+            AbandonButton.Visible = false;
             return;
         }
 
+        AbandonButton.Visible = true;
         _binds.AddRange(
-            DataBinding.Binder.BindPropertyOneWay(
-                viewModel, vm => vm.CanReturnToMenu, this, ui => ui.ReturnToMenuButton.Visible
-            ),
             DataBinding.Binder.BindEvent(
-                ReturnToMenuButton, nameof(Button.Pressed), viewModel, vm => (Action)vm.ReturnToMenu
+                AbandonButton, nameof(Button.Pressed), viewModel, vm => (Action)vm.Abandon
             ),
             DataBinding.Binder.BindPropertyOneWay(
                 viewModel, vm => vm.Time, this, ui => ui.TimeLabel.Text, t => t.ToString("F2", CultureInfo.InvariantCulture)
