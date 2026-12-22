@@ -47,7 +47,7 @@
 
 | 命名空间 | 职责 | 关键类型 |
 | --- | --- | --- |
-| `App` | 通用应用状态宿主与各具体页面状态 | `IApp` / `CommonApp`、`IAppState`、`AppEvent` / `AppStateChangedEvent`、`GameFlowOptions`、`MainMenuAppState`、`GameStartSelectionAppState`、`GamePlayAppState`、`GamePlaySettlementAppState` |
+| `App` | 通用应用状态宿主与各具体页面状态 | `IApp` / `CommonApp`、`IAppState`、`AppEvent` / `AppStateChangedEvent`、`MainMenuAppState`、`GameStartSelectionAppState`、`GamePlayAppState`、`GamePlaySettlementAppState` |
 | `Common` | 基础设施、扫描器、日志、序列化 | `ObservableObject`、`IUpdatable`、`AttributedTypeScanner`、`Logging`、`SerializingOptions` |
 | `GamePlay` | 一局游戏的根、玩家状态、开局信息、单局结束、随机器、附加逻辑 | `IGamePlay` / `CommonGamePlay`、`GamePlayOutcome` / `GamePlayResult`、`PlayerDefeatLogic`、`IPlayerState` / `CommonPlayerState`、`GameStartInfo` / `GameStartInfos`、`GameRandoms`、`GamePlayAttachedLogicManager` |
 | `Battle` | 战斗状态、双方阵营、遇敌触发与战斗结算 | `Battle`、`BattleAttachment`、`BattleSide`、`BattleEndReason`、`BattleEvent` 分支、`BattleSettlement`、`EnemyEncounterTriggerObject`、`EnemyGroupExpression` |
@@ -250,9 +250,9 @@ KirisameY.EventBus.BaseEvent
 - **`TransitionTo(next)`**：按「`old.OnExit` → 更新 `_currentState` → `next.OnEnter` → 发出 `CurrentState` 属性通知 → 发布 `AppStateChangedEvent(old, next)` → 释放 `(old as IDisposable)`」顺序执行，确保视图层与订阅者在卸载解绑时读取到的旧资源仍未释放。
 - **`Update(delta)`**：忽略已释放、非有限值或 `<= 0` 的 `delta`，当前状态实现 `IUpdatable` 时转发。
 - **`Dispose()`**：幂等，退出并通知/发布置空后的 `CurrentState`，释放旧状态后再触发 `Disposing`；释放后调用 `TransitionTo` 抛 `ObjectDisposedException`。
-- **具体状态（`BabelRushR.Core/App/States/`）**：共用 `GameFlowOptions`（封装 `GamePlayFactory`、`StartInfosProvider`、`EntityTypeResolver`、`RandomSeedFactory`）：
+- **具体状态（`BabelRushR.Core/App/States/`）**：直接访问全局注册表、`CommonGamePlay.Create` 与 `Random.Shared`：
   - `MainMenuAppState`：`OpenCharacterSelect()`、`Quit()`；
-  - `GameStartSelectionAppState`：`AvailableStartInfos`、`ResolveEntityType`、`NextRandomSeed`、`Back()`、`StartGame(seed, startInfo)`（先调用工厂创建新局再切换状态，避免异常破坏选角状态）；
+  - `GameStartSelectionAppState`：`AvailableStartInfos`、`Back()`、`StartGame(seed, startInfo)`（先调用 `CommonGamePlay.Create` 创建新局再切换状态，避免异常破坏选角状态）；
   - `GamePlayAppState`：实现 `IUpdatable` 与 `IDisposable`，在 `OnEnter`/`OnExit` 订阅/退订 `IGamePlay.Finishing` 并在触发时切向 `GamePlaySettlementAppState`；`Dispose()` 负责释放 `IGamePlay`；
   - `GamePlaySettlementAppState`：持有不可变的 `StartInfo` 与 `GamePlayResult(Outcome, Seed, ElapsedTime)`，提供 `Restart()`、`RestartSameSeed()`、`ReturnToMenu()`（重开同样先创建新局再切换）。
 
@@ -304,7 +304,7 @@ AppViewModel（不拥有 IApp）
 - `GamePlayViewModel`（[GamePlayViewModel.cs](../BabelRushR.Mvvm/ViewModels/GamePlayViewModel.cs)）保持「不拥有 `IGamePlay`」契约，暴露 `SourceGamePlay` 与 `Abandon()`（请求 `GamePlayOutcome.Defeat`，由帧末 `Finishing` 交接给结算状态）。
 - `GamePlaySettlementViewModel`（[GamePlaySettlementViewModel.cs](../BabelRushR.Mvvm/ViewModels/GamePlaySettlementViewModel.cs)）封装 `GamePlaySettlementAppState`，暴露 `Outcome`、`IsVictory`、`StartInfoID`、`Seed`、`ElapsedTime` 与 `Restart()` / `RestartSameSeed()` / `ReturnToMenu()`（释放后自动忽略）。
 - `GameStartOptionViewModel`（[GameStartOptionViewModel.cs](../BabelRushR.Mvvm/ViewModels/GameStartOptionViewModel.cs)）继承 `ViewModelBase`，封装单个 `GameStartInfo`，暴露 `IsSelected`、`Select()` 与 `IReadOnlyNotifiableList<StartingDeckEntryViewModel>` 类型的 `StartingDeck`；构造时一次性解析 `MaxHP`（优先直接读取 `DelayedRecordEntityType` / `RecordEntityType`，其余类型回退创建临时实体查询）并按首次出现顺序聚合起始牌组（忽略 `Count <= 0` 的条目并计算 `TotalCardCount`）。
-- `GameStartSelectionViewModel`（[GameStartSelectionViewModel.cs](../BabelRushR.Mvvm/ViewModels/GameStartSelectionViewModel.cs)）实现 `IScreenViewModel`，封装 `GameStartSelectionAppState`，构造时通过 `Track` 托管所有 `Options`；暴露 `SelectedOption`（有选项时默认选第 1 项并同步维护选项 `IsSelected`）、`CanStart`、`SeedText`、`SetSeedText(...)`、`Back()` 与 `Start()`；`TryResolveStartRequest` 在留空时使用随机种子工厂，纯数字按 `ulong` 解析，其余文本经 `XxHash64` 稳定哈希为跨进程确定性种子。
+- `GameStartSelectionViewModel`（[GameStartSelectionViewModel.cs](../BabelRushR.Mvvm/ViewModels/GameStartSelectionViewModel.cs)）实现 `IScreenViewModel`，封装 `GameStartSelectionAppState`，构造时通过 `Track` 托管所有 `Options`；暴露 `SelectedOption`（有选项时默认选第 1 项并同步维护选项 `IsSelected`）、`CanStart`、`SeedText`、`SetSeedText(...)`、`Back()` 与 `Start()`；`TryResolveStartRequest` 在留空时使用 `Random.Shared`，纯数字按 `ulong` 解析，其余文本经 `XxHash64` 稳定哈希为跨进程确定性种子。
 
 ---
 
