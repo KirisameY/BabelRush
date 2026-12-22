@@ -1,7 +1,6 @@
 using System.ComponentModel;
 
 using BabelRushR.Core.Common;
-using BabelRushR.Core.GamePlay;
 
 using KirisameY.EventBus;
 
@@ -11,15 +10,13 @@ public interface IApp : INotifyPropertyChanged, IUpdatable, IDisposable
 {
     [Immutable] IEventBus<AppEvent> EventBus { get; }
 
-    IGamePlay? ActiveGamePlay { get; }
+    IAppState? CurrentState { get; }
 
-    bool IsInGame => ActiveGamePlay is not null;
+    void TransitionTo(IAppState next);
 
-    IEnumerable<GameStartInfo> AvailableGameStartInfos { get; }
+    void RequestQuit();
 
-    IGamePlay StartGamePlay(ulong seed, GameStartInfo startInfo);
-
-    void EndGamePlay();
+    event Action? QuitRequested;
 
     bool Disposed { get; }
 

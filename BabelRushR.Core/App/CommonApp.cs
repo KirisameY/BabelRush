@@ -1,88 +1,80 @@
 using BabelRushR.Core.Common;
-using BabelRushR.Core.GamePlay;
 
 using KirisameY.EventBus;
 using KirisameY.EventBus.Bus;
 
 namespace BabelRushR.Core.App;
 
-public class CommonApp(
-    Func<ulong, GameStartInfo, IGamePlay>? gamePlayFactory = null,
-    Func<IEnumerable<GameStartInfo>>? startInfosProvider = null)
-    : ObservableObject, IApp
+public class CommonApp : ObservableObject, IApp
 {
-    private readonly Func<ulong, GameStartInfo, IGamePlay> _gamePlayFactory = gamePlayFactory ?? CommonGamePlay.Create;
-    private readonly Func<IEnumerable<GameStartInfo>> _startInfosProvider = startInfosProvider ?? (() => GameStartInfos.Registry.Values);
+    #region Construction & Lifetime
 
-    private IGamePlay? _activeGamePlay;
+    public CommonApp(IAppState initialState)
+    {
+        _currentState = initialState;
+        initialState.OnEnter(this);
+    }
+
     private bool _disposed;
-
-    public IEventBus<AppEvent> EventBus => field ??= new SimpleEventBus<AppEvent>();
-
-    public IGamePlay? ActiveGamePlay => _activeGamePlay;
-
-    public bool IsInGame => _activeGamePlay is not null;
-
-    public IEnumerable<GameStartInfo> AvailableGameStartInfos => _startInfosProvider();
-
     public bool Disposed => _disposed;
 
     public event Action? Disposing;
-
-    public IGamePlay StartGamePlay(ulong seed, GameStartInfo startInfo)
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-
-        // 先创建新局，避免工厂抛异常时破坏当前会话状态。
-        var next = _gamePlayFactory(seed, startInfo);
-        var old = _activeGamePlay;
-        var wasInGame = old is not null;
-
-        _activeGamePlay = next;
-        OnPropertyChanged(nameof(ActiveGamePlay));
-        if (!wasInGame) OnPropertyChanged(nameof(IsInGame));
-
-        if (old is not null)
-        {
-            EventBus.Publish(new AppGamePlayEndedEvent(old));
-            old.Dispose();
-        }
-
-        EventBus.Publish(new AppGamePlayStartedEvent(next));
-        return next;
-    }
-
-    public void EndGamePlay()
-    {
-        if (_disposed || _activeGamePlay is not { } old) return;
-
-        // 先落定状态并发布结束事件，最后才释放旧局，确保订阅者读取到的是未释放实例。
-        _activeGamePlay = null;
-        OnPropertyChanged(nameof(ActiveGamePlay));
-        OnPropertyChanged(nameof(IsInGame));
-        EventBus.Publish(new AppGamePlayEndedEvent(old));
-        old.Dispose();
-    }
-
-    public void Update(double delta)
-    {
-        if (_disposed || !double.IsFinite(delta) || delta <= 0) return;
-        _activeGamePlay?.Update(delta);
-    }
 
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, true)) return;
 
-        if (_activeGamePlay is { } active)
+        if (_currentState is { } old)
         {
-            _activeGamePlay = null;
-            OnPropertyChanged(nameof(ActiveGamePlay));
-            OnPropertyChanged(nameof(IsInGame));
-            EventBus.Publish(new AppGamePlayEndedEvent(active));
-            active.Dispose();
+            old.OnExit(this);
+            _currentState = null;
+            OnPropertyChanged(nameof(CurrentState));
+            EventBus.Publish(new AppStateChangedEvent(old, null));
+            (old as IDisposable)?.Dispose();
         }
 
         Disposing?.Invoke();
     }
+
+    #endregion
+
+
+    #region State & Control
+
+    public IEventBus<AppEvent> EventBus => field ??= new SimpleEventBus<AppEvent>();
+
+    private IAppState? _currentState;
+    public IAppState? CurrentState => _currentState;
+
+    public event Action? QuitRequested;
+
+    public void TransitionTo(IAppState next)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (ReferenceEquals(_currentState, next)) return;
+
+        var old = _currentState;
+        old?.OnExit(this);
+        _currentState = next;
+        next.OnEnter(this);
+
+        // 先通知并发布状态切换事件，最后再释放旧状态，确保订阅者在卸载解绑时读取到的旧资源仍未释放。
+        OnPropertyChanged(nameof(CurrentState));
+        EventBus.Publish(new AppStateChangedEvent(old, next));
+        (old as IDisposable)?.Dispose();
+    }
+
+    public void Update(double delta)
+    {
+        if (_disposed || !double.IsFinite(delta) || delta <= 0) return;
+        if (_currentState is IUpdatable updatable) updatable.Update(delta);
+    }
+
+    public void RequestQuit()
+    {
+        if (_disposed) return;
+        QuitRequested?.Invoke();
+    }
+
+    #endregion
 }

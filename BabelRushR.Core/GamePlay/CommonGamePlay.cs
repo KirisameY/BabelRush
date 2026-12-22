@@ -12,16 +12,12 @@ using KirisameY.EventBus.Bus;
 
 namespace BabelRushR.Core.GamePlay;
 
-/// <summary>
-///     <see cref="IGamePlay"/> 的默认实现。
-/// </summary>
 public class CommonGamePlay : ObservableObject, IGamePlay
 {
+    #region Construction & Lifetime
+
     private CommonGamePlay() { }
 
-    /// <summary>
-    /// 自建事件总线、场景、关卡与玩家状态，放入玩家实体，并注册自动发现的事件处理器。
-    /// </summary>
     public static CommonGamePlay Create(ulong seed, IEntity pcEntity, ILevelDefinition? level = null, int maxAP = 6, double apRegeneration = 1.0)
     {
         var gamePlay = new CommonGamePlay
@@ -59,8 +55,23 @@ public class CommonGamePlay : ObservableObject, IGamePlay
         return gamePlay;
     }
 
-    private const int MaxDeferredStepsPerFrame = 1024;
-    private readonly Queue<Action> _deferredActions = [];
+    private bool _disposed;
+    public bool Disposed => _disposed;
+
+    public event Action? Disposing;
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, true)) return;
+        _deferredActions.Clear();
+        _pendingFinish = null;
+        Disposing?.Invoke();
+    }
+
+    #endregion
+
+
+    #region Core State
 
     public IEventBus<GamePlayEvent> EventBus => field ??= new SimpleEventBus<GamePlayEvent>();
 
@@ -113,12 +124,18 @@ public class CommonGamePlay : ObservableObject, IGamePlay
 
     public void SetLevel(ILevelDefinition levelDefinition) => Level = levelDefinition.GenerateLevel(this);
 
-    public void Defer(Action action)
-    {
-        if (_disposed) return;
-        _deferredActions.Enqueue(action);
-    }
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public void InitializeEventHandlers() => GamePlayAttachedLogicManager.RegisterDiscovered(this);
 
+    #endregion
+
+
+    #region Update & Finish
+
+    private const int MaxDeferredStepsPerFrame = 1024;
+    private readonly Queue<Action> _deferredActions = [];
+    private GamePlayOutcome? _pendingFinish;
+    private bool _finishRaised;
 
     public double Time
     {
@@ -132,6 +149,20 @@ public class CommonGamePlay : ObservableObject, IGamePlay
         private set => SetProperty(ref field, value);
     }
 
+    public event Action<GamePlayResult>? Finishing;
+
+    public void Defer(Action action)
+    {
+        if (_disposed) return;
+        _deferredActions.Enqueue(action);
+    }
+
+    public void RequestFinish(GamePlayOutcome outcome)
+    {
+        if (_disposed || _finishRaised || _pendingFinish.HasValue) return;
+        _pendingFinish = outcome;
+    }
+
     public void Update(double delta)
     {
         if (_disposed || !double.IsFinite(delta) || delta <= 0) return;
@@ -142,6 +173,7 @@ public class CommonGamePlay : ObservableObject, IGamePlay
         PlayerState.Update(delta);
         Scene.Update(delta);
         DrainDeferredActions();
+        RaisePendingFinish();
     }
 
     private void DrainDeferredActions()
@@ -161,18 +193,14 @@ public class CommonGamePlay : ObservableObject, IGamePlay
         if (_disposed) _deferredActions.Clear();
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    public void InitializeEventHandlers() => GamePlayAttachedLogicManager.RegisterDiscovered(this);
-
-    private bool _disposed;
-    public bool Disposed => _disposed;
-
-    public void Dispose()
+    private void RaisePendingFinish()
     {
-        if (Interlocked.Exchange(ref _disposed, true)) return;
-        _deferredActions.Clear();
-        Disposing?.Invoke();
+        if (_disposed || _finishRaised || _pendingFinish is not { } outcome) return;
+
+        _finishRaised  = true;
+        _pendingFinish = null;
+        Finishing?.Invoke(new GamePlayResult(outcome, Randoms.Seed, Time));
     }
 
-    public event Action? Disposing;
+    #endregion
 }

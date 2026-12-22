@@ -1,4 +1,6 @@
 using BabelRushR.Core.App;
+using BabelRushR.Core.App.States;
+using BabelRushR.Core.Common;
 using BabelRushR.Core.GamePlay;
 
 using KirisameY.Registration.Data;
@@ -7,188 +9,243 @@ namespace BabelRushR.Core.Test;
 
 public class AppTests
 {
-    private static GameStartInfo CreateInfo(string key) =>
+    private static GameStartInfo CreateInfo(string key = "hero") =>
         new(RegKey.From("test", key), RegKey.From("test", "hero"), RegKey.From("core", "404"), []);
 
-    private static CommonGamePlay CreateGamePlay() =>
-        CommonGamePlay.Create(1UL, new TestEntity(maxHP: 10));
+    private static CommonGamePlay CreateGamePlay(ulong seed = 1UL) =>
+        CommonGamePlay.Create(seed, new TestEntity(maxHP: 10));
 
-    [Fact]
-    public void Initial_State_Has_No_Active_GamePlay_And_Exposes_StartInfos()
+    private sealed class TraceState(string name, List<string> trace) : IAppState, IUpdatable, IDisposable
     {
-        var infos = new[] { CreateInfo("a"), CreateInfo("b") };
-        using var app = new CommonApp(startInfosProvider: () => infos);
+        public string Name => name;
 
-        Assert.Null(app.ActiveGamePlay);
-        Assert.False(app.IsInGame);
-        Assert.False(app.Disposed);
-        Assert.Equal(infos, app.AvailableGameStartInfos);
+        public void OnEnter(IApp app) => trace.Add($"{name}:enter");
+
+        public void OnExit(IApp app) => trace.Add($"{name}:exit");
+
+        public void Update(double delta) => trace.Add($"{name}:update:{delta}");
+
+        public void Dispose() => trace.Add($"{name}:dispose");
     }
 
-    [Fact]
-    public void StartGamePlay_Passes_Arguments_Notifies_Properties_Before_Publishing_StartedEvent()
-    {
-        var info = CreateInfo("hero");
-        var capturedArgs = new List<(ulong Seed, GameStartInfo Info)>();
-        var trace = new List<string>();
-
-        using var app = new CommonApp((seed, startInfo) =>
-        {
-            capturedArgs.Add((seed, startInfo));
-            return CreateGamePlay();
-        });
-
-        app.PropertyChanged += (_, e) => trace.Add($"prop:{e.PropertyName}:{app.IsInGame}");
-        app.EventBus.Subscribe<AppGamePlayStartedEvent>(e =>
-            trace.Add($"event:started:{ReferenceEquals(e.GamePlay, app.ActiveGamePlay)}"));
-
-        var gamePlay = app.StartGamePlay(42UL, info);
-
-        Assert.Same(gamePlay, app.ActiveGamePlay);
-        Assert.True(app.IsInGame);
-        Assert.Equal([(42UL, info)], capturedArgs);
-        Assert.Equal(
-            ["prop:ActiveGamePlay:True", "prop:IsInGame:True", "event:started:True"],
-            trace);
-    }
+    private sealed class PlainState : IAppState;
 
     [Fact]
-    public void EndGamePlay_Notifies_Then_Publishes_EndedEvent_Then_Disposes_Old_GamePlay()
+    public void CommonApp_Enters_Initial_State_And_Transitions_In_Strict_Order()
     {
         var trace = new List<string>();
-        var created = CreateGamePlay();
-        created.Disposing += () => trace.Add("gp:disposing");
+        var first = new TraceState("first", trace);
+        var second = new TraceState("second", trace);
 
-        using var app = new CommonApp((_, _) => created);
-        app.StartGamePlay(1UL, CreateInfo("hero"));
+        using var app = new CommonApp(first);
+        Assert.Same(first, app.CurrentState);
+        Assert.Equal(["first:enter"], trace);
+        trace.Clear();
 
-        app.PropertyChanged += (_, e) => trace.Add($"prop:{e.PropertyName}:disposed={created.Disposed}");
-        app.EventBus.Subscribe<AppGamePlayEndedEvent>(e =>
-            trace.Add($"event:ended:same={ReferenceEquals(e.GamePlay, created)}:disposed={created.Disposed}"));
+        app.PropertyChanged += (_, e) => trace.Add($"prop:{e.PropertyName}:{(app.CurrentState as TraceState)?.Name}");
+        app.EventBus.Subscribe<AppStateChangedEvent>(e =>
+            trace.Add($"event:{(e.OldState as TraceState)?.Name}->{(e.NewState as TraceState)?.Name}"));
 
-        app.EndGamePlay();
+        app.TransitionTo(second);
 
-        Assert.Null(app.ActiveGamePlay);
-        Assert.False(app.IsInGame);
-        Assert.True(created.Disposed);
+        Assert.Same(second, app.CurrentState);
         Assert.Equal(
             [
-                "prop:ActiveGamePlay:disposed=False",
-                "prop:IsInGame:disposed=False",
-                "event:ended:same=True:disposed=False",
-                "gp:disposing",
+                "first:exit",
+                "second:enter",
+                "prop:CurrentState:second",
+                "event:first->second",
+                "first:dispose",
             ],
             trace);
 
-        // 无局时重复调用为无操作。
         trace.Clear();
-        app.EndGamePlay();
+        app.TransitionTo(second);
         Assert.Empty(trace);
     }
 
     [Fact]
-    public void StartGamePlay_While_In_Game_Replaces_And_Disposes_Old_GamePlay_In_Order()
+    public void CommonApp_Update_Forwards_Only_To_Updatable_And_Ignores_Invalid_Delta()
     {
-        var queue = new Queue<CommonGamePlay>([CreateGamePlay(), CreateGamePlay()]);
-        var first = queue.Peek();
-        var second = queue.ElementAt(1);
         var trace = new List<string>();
+        using var app = new CommonApp(new PlainState());
 
-        first.Disposing += () => trace.Add("old:disposing");
+        app.Update(0.5);
+        Assert.Empty(trace);
 
-        using var app = new CommonApp((_, _) => queue.Dequeue());
-        app.StartGamePlay(1UL, CreateInfo("first"));
-
-        app.PropertyChanged += (_, e) => trace.Add($"prop:{e.PropertyName}");
-        app.EventBus.Subscribe<AppGamePlayEndedEvent>(e =>
-            trace.Add($"event:ended:old={ReferenceEquals(e.GamePlay, first)}:disposed={first.Disposed}"));
-        app.EventBus.Subscribe<AppGamePlayStartedEvent>(e =>
-            trace.Add($"event:started:new={ReferenceEquals(e.GamePlay, second)}"));
-
-        var result = app.StartGamePlay(2UL, CreateInfo("second"));
-
-        Assert.Same(second, result);
-        Assert.Same(second, app.ActiveGamePlay);
-        Assert.True(first.Disposed);
-        Assert.False(second.Disposed);
-        Assert.Equal(
-            [
-                "prop:ActiveGamePlay",
-                "event:ended:old=True:disposed=False",
-                "old:disposing",
-                "event:started:new=True",
-            ],
-            trace);
-    }
-
-    [Fact]
-    public void StartGamePlay_Factory_Failure_Preserves_Existing_Active_GamePlay()
-    {
-        var first = CreateGamePlay();
-        var call = 0;
-
-        using var app = new CommonApp((_, _) =>
-            call++ == 0 ? first : throw new InvalidOperationException("boom"));
-        app.StartGamePlay(1UL, CreateInfo("first"));
-
-        Assert.Throws<InvalidOperationException>(() => app.StartGamePlay(2UL, CreateInfo("second")));
-        Assert.Same(first, app.ActiveGamePlay);
-        Assert.False(first.Disposed);
-    }
-
-    [Fact]
-    public void Update_Forwards_Valid_Delta_And_Ignores_Invalid_Values()
-    {
-        var gamePlay = CreateGamePlay();
-        using var app = new CommonApp((_, _) => gamePlay);
-
-        app.Update(0.5); // 无局时不报错
-        app.StartGamePlay(1UL, CreateInfo("hero"));
+        app.TransitionTo(new TraceState("live", trace));
+        trace.Clear();
 
         app.Update(0);
         app.Update(-0.2);
         app.Update(double.NaN);
         app.Update(double.PositiveInfinity);
-        Assert.Equal(0, gamePlay.Time, 10);
+        Assert.Empty(trace);
 
         app.Update(0.25);
-        Assert.Equal(0.25, gamePlay.Time, 10);
-        Assert.Equal(0.25, gamePlay.DeltaTime, 10);
+        Assert.Equal(["live:update:0.25"], trace);
     }
 
     [Fact]
-    public void Dispose_Is_Idempotent_Ends_Active_GamePlay_Before_Disposing_Event_And_Blocks_New_Starts()
+    public void CommonApp_RequestQuit_Raises_QuitRequested_And_Dispose_Is_Idempotent()
     {
         var trace = new List<string>();
-        var gamePlay = CreateGamePlay();
-        gamePlay.Disposing += () => trace.Add("gp:disposing");
+        var state = new TraceState("active", trace);
+        var app = new CommonApp(state);
 
-        var app = new CommonApp((_, _) => gamePlay);
-        app.StartGamePlay(1UL, CreateInfo("hero"));
+        var quits = 0;
+        app.QuitRequested += () => quits++;
+        app.RequestQuit();
+        Assert.Equal(1, quits);
 
+        trace.Clear();
         app.PropertyChanged += (_, e) => trace.Add($"prop:{e.PropertyName}");
-        app.EventBus.Subscribe<AppGamePlayEndedEvent>(_ => trace.Add("event:ended"));
+        app.EventBus.Subscribe<AppStateChangedEvent>(e =>
+            trace.Add($"event:{(e.OldState as TraceState)?.Name}->{(e.NewState is null ? "null" : "state")}"));
         app.Disposing += () => trace.Add("app:disposing");
 
         app.Dispose();
         app.Dispose();
 
         Assert.True(app.Disposed);
-        Assert.Null(app.ActiveGamePlay);
-        Assert.False(app.IsInGame);
-        Assert.True(gamePlay.Disposed);
+        Assert.Null(app.CurrentState);
         Assert.Equal(
             [
-                "prop:ActiveGamePlay",
-                "prop:IsInGame",
-                "event:ended",
-                "gp:disposing",
+                "active:exit",
+                "prop:CurrentState",
+                "event:active->null",
+                "active:dispose",
                 "app:disposing",
             ],
             trace);
 
-        Assert.Throws<ObjectDisposedException>(() => app.StartGamePlay(2UL, CreateInfo("hero")));
-        app.EndGamePlay();
+        Assert.Throws<ObjectDisposedException>(() => app.TransitionTo(new PlainState()));
+        app.RequestQuit();
         app.Update(0.5);
+        Assert.Equal(1, quits);
+    }
+
+    [Fact]
+    public void Full_State_Flow_Transitions_From_Menu_To_Settlement_And_Restarts_Or_Returns()
+    {
+        var info = CreateInfo("mage");
+        var startedSeeds = new List<ulong>();
+        var seedQueue = new Queue<ulong>([100UL, 200UL]);
+        var options = new GameFlowOptions(
+            GamePlayFactory: (seed, _) =>
+            {
+                startedSeeds.Add(seed);
+                return CreateGamePlay(seed);
+            },
+            StartInfosProvider: () => [info],
+            RandomSeedFactory: () => seedQueue.Dequeue());
+
+        var menu = new MainMenuAppState(options);
+        using var app = new CommonApp(menu);
+
+        var quits = 0;
+        app.QuitRequested += () => quits++;
+        menu.Quit();
+        Assert.Equal(1, quits);
+
+        menu.OpenCharacterSelect();
+        var select = Assert.IsType<GameStartSelectionAppState>(app.CurrentState);
+        Assert.Equal([info], select.AvailableStartInfos);
+        // 已退出的旧状态忽略后续操作。
+        menu.OpenCharacterSelect();
+        Assert.Same(select, app.CurrentState);
+
+        select.Back();
+        var menuAgain = Assert.IsType<MainMenuAppState>(app.CurrentState);
+        select.StartGame(999UL, info);
+        Assert.Empty(startedSeeds);
+
+        menuAgain.OpenCharacterSelect();
+        select = Assert.IsType<GameStartSelectionAppState>(app.CurrentState);
+        var gp1 = select.StartGame(42UL, info)!;
+        var play1 = Assert.IsType<GamePlayAppState>(app.CurrentState);
+        Assert.Same(gp1, play1.GamePlay);
+        Assert.Same(info, play1.StartInfo);
+
+        var trace = new List<string>();
+        gp1.Disposing += () => trace.Add("gp1:disposing");
+        app.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(IApp.CurrentState))
+                trace.Add($"prop:{app.CurrentState?.GetType().Name}:gp1Disposed={gp1.Disposed}");
+        };
+        app.EventBus.Subscribe<AppStateChangedEvent>(e =>
+            trace.Add($"event:{e.NewState?.GetType().Name}:gp1Disposed={gp1.Disposed}"));
+
+        gp1.PlayerState.PCEntity.Health.HP = 0;
+        app.Update(0.5);
+
+        var settlement = Assert.IsType<GamePlaySettlementAppState>(app.CurrentState);
+        Assert.Same(info, settlement.StartInfo);
+        Assert.Equal(new GamePlayResult(GamePlayOutcome.Defeat, 42UL, 0.5), settlement.Result);
+        Assert.True(gp1.Disposed);
+        Assert.Equal(
+            [
+                "prop:GamePlaySettlementAppState:gp1Disposed=False",
+                "event:GamePlaySettlementAppState:gp1Disposed=False",
+                "gp1:disposing",
+            ],
+            trace);
+
+        var gp2 = settlement.Restart()!;
+        var play2 = Assert.IsType<GamePlayAppState>(app.CurrentState);
+        Assert.Same(gp2, play2.GamePlay);
+        Assert.Equal(100UL, gp2.Randoms.Seed);
+        // 已退出的结算状态忽略后续操作。
+        settlement.ReturnToMenu();
+        Assert.Same(play2, app.CurrentState);
+
+        gp2.RequestFinish(GamePlayOutcome.Victory);
+        app.Update(1.25);
+        settlement = Assert.IsType<GamePlaySettlementAppState>(app.CurrentState);
+        Assert.Equal(new GamePlayResult(GamePlayOutcome.Victory, 100UL, 1.25), settlement.Result);
+
+        var gp3 = settlement.RestartSameSeed()!;
+        var play3 = Assert.IsType<GamePlayAppState>(app.CurrentState);
+        Assert.Same(gp3, play3.GamePlay);
+        Assert.Equal(100UL, gp3.Randoms.Seed);
+
+        gp3.RequestFinish(GamePlayOutcome.Defeat);
+        app.Update(0.1);
+        settlement = Assert.IsType<GamePlaySettlementAppState>(app.CurrentState);
+        settlement.ReturnToMenu();
+        Assert.IsType<MainMenuAppState>(app.CurrentState);
+        Assert.Equal([42UL, 100UL, 100UL], startedSeeds);
+    }
+
+    [Fact]
+    public void Start_And_Restart_Factory_Failure_Preserves_Current_State()
+    {
+        var info = CreateInfo();
+        var shouldThrow = true;
+        var options = new GameFlowOptions(
+            GamePlayFactory: (seed, _) =>
+                shouldThrow ? throw new InvalidOperationException("boom") : CreateGamePlay(seed),
+            StartInfosProvider: () => [info],
+            RandomSeedFactory: () => 5UL);
+
+        var select = new GameStartSelectionAppState(options);
+        using var app = new CommonApp(select);
+
+        Assert.Throws<InvalidOperationException>(() => select.StartGame(1UL, info));
+        Assert.Same(select, app.CurrentState);
+
+        shouldThrow = false;
+        var gp = select.StartGame(1UL, info)!;
+        gp.RequestFinish(GamePlayOutcome.Victory);
+        app.Update(0.2);
+
+        var settlement = Assert.IsType<GamePlaySettlementAppState>(app.CurrentState);
+        shouldThrow = true;
+
+        Assert.Throws<InvalidOperationException>(() => settlement.Restart());
+        Assert.Same(settlement, app.CurrentState);
+        Assert.Throws<InvalidOperationException>(() => settlement.RestartSameSeed());
+        Assert.Same(settlement, app.CurrentState);
     }
 }

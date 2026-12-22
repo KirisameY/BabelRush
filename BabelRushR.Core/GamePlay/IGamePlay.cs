@@ -24,6 +24,10 @@ public interface IGamePlay : INotifyPropertyChanged, IUpdatable, IDisposable
 
     void Defer(Action action);
 
+    void RequestFinish(GamePlayOutcome outcome);
+
+    event Action<GamePlayResult>? Finishing;
+
     /// <summary>开局以来经过的累计时间（秒）。</summary>
     double Time { get; }
 
