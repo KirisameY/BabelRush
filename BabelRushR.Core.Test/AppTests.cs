@@ -1,19 +1,54 @@
 using BabelRushR.Core.App;
 using BabelRushR.Core.App.States;
+using BabelRushR.Core.Card.Types;
 using BabelRushR.Core.Common;
+using BabelRushR.Core.Entity;
+using BabelRushR.Core.Entity.Types;
 using BabelRushR.Core.GamePlay;
+using BabelRushR.Core.Level;
 
 using KirisameY.Registration.Data;
 
 namespace BabelRushR.Core.Test;
 
+[Collection("Contents")]
 public class AppTests
 {
-    private static GameStartInfo CreateInfo(string key = "hero") =>
-        new(RegKey.From("test", key), RegKey.From("test", "hero"), RegKey.From("core", "404"), []);
+    private static GameStartInfo CreateInfo(string key = "hero", string entityKey = "hero") =>
+        new(RegKey.From("test", key), RegKey.From("test", entityKey), RegKey.From("core", "404"), []);
 
-    private static CommonGamePlay CreateGamePlay(ulong seed = 1UL) =>
-        CommonGamePlay.Create(seed, new TestEntity(maxHP: 10));
+    private static IDisposable IsolateStartRegistries(
+        IEnumerable<GameStartInfo> startInfos,
+        IEnumerable<IEntityType> entityTypes)
+    {
+        var isolateStarts = RegistryTestAccessor.IsolateEntries(GameStartInfos.Registry);
+        var isolateEntities = RegistryTestAccessor.IsolateEntries(EntityType.Registry);
+        var isolateLevels = RegistryTestAccessor.IsolateEntries(LevelDefinition.Registry);
+        var isolateCards = RegistryTestAccessor.IsolateEntries(CardType.Registry);
+
+        foreach (var info in startInfos)
+            RegistryTestAccessor.SetEntry(GameStartInfos.Registry, info.ID, info);
+        foreach (var entityType in entityTypes)
+            RegistryTestAccessor.SetEntry(EntityType.Registry, entityType.ID, entityType);
+
+        var freezeStarts = RegistryTestAccessor.FreezeTemporarily(GameStartInfos.Registry);
+        var freezeEntities = RegistryTestAccessor.FreezeTemporarily(EntityType.Registry);
+        var freezeLevels = RegistryTestAccessor.FreezeTemporarily(LevelDefinition.Registry);
+        var freezeCards = RegistryTestAccessor.FreezeTemporarily(CardType.Registry);
+
+        return new CompositeDisposable(
+            freezeCards, freezeLevels, freezeEntities, freezeStarts,
+            isolateCards, isolateLevels, isolateEntities, isolateStarts);
+    }
+
+    private sealed class CompositeDisposable(params IDisposable[] items) : IDisposable
+    {
+        public void Dispose()
+        {
+            foreach (var item in items)
+                item.Dispose();
+        }
+    }
 
     private sealed class TraceState(string name, List<string> trace) : IAppState, IUpdatable, IDisposable
     {
@@ -29,6 +64,17 @@ public class AppTests
     }
 
     private sealed class PlainState : IAppState;
+
+    private sealed class ToggleThrowingEntityType(RegKey id, Func<bool> shouldThrow) : IEntityType
+    {
+        public RegKey ID => id;
+
+        public IEntity CreateEntity()
+        {
+            if (shouldThrow()) throw new InvalidOperationException("boom");
+            return new TestEntity(maxHP: 10);
+        }
+    }
 
     [Fact]
     public void CommonApp_Enters_Initial_State_And_Transitions_In_Strict_Order()
@@ -129,18 +175,9 @@ public class AppTests
     public void Full_State_Flow_Transitions_From_Menu_To_Settlement_And_Restarts_Or_Returns()
     {
         var info = CreateInfo("mage");
-        var startedSeeds = new List<ulong>();
-        var seedQueue = new Queue<ulong>([100UL, 200UL]);
-        var options = new GameFlowOptions(
-            GamePlayFactory: (seed, _) =>
-            {
-                startedSeeds.Add(seed);
-                return CreateGamePlay(seed);
-            },
-            StartInfosProvider: () => [info],
-            RandomSeedFactory: () => seedQueue.Dequeue());
+        using var _ = IsolateStartRegistries([info], [new RecordEntityType(info.PlayerEntity, 20)]);
 
-        var menu = new MainMenuAppState(options);
+        var menu = new MainMenuAppState();
         using var app = new CommonApp(menu);
 
         var quits = 0;
@@ -150,15 +187,14 @@ public class AppTests
 
         menu.OpenCharacterSelect();
         var select = Assert.IsType<GameStartSelectionAppState>(app.CurrentState);
-        Assert.Equal([info], select.AvailableStartInfos);
+        Assert.Contains(info, select.AvailableStartInfos);
         // 已退出的旧状态忽略后续操作。
         menu.OpenCharacterSelect();
         Assert.Same(select, app.CurrentState);
 
         select.Back();
         var menuAgain = Assert.IsType<MainMenuAppState>(app.CurrentState);
-        select.StartGame(999UL, info);
-        Assert.Empty(startedSeeds);
+        Assert.Null(select.StartGame(999UL, info));
 
         menuAgain.OpenCharacterSelect();
         select = Assert.IsType<GameStartSelectionAppState>(app.CurrentState);
@@ -166,6 +202,7 @@ public class AppTests
         var play1 = Assert.IsType<GamePlayAppState>(app.CurrentState);
         Assert.Same(gp1, play1.GamePlay);
         Assert.Same(info, play1.StartInfo);
+        Assert.Equal(42UL, gp1.Randoms.Seed);
 
         var trace = new List<string>();
         gp1.Disposing += () => trace.Add("gp1:disposing");
@@ -195,7 +232,7 @@ public class AppTests
         var gp2 = settlement.Restart()!;
         var play2 = Assert.IsType<GamePlayAppState>(app.CurrentState);
         Assert.Same(gp2, play2.GamePlay);
-        Assert.Equal(100UL, gp2.Randoms.Seed);
+        Assert.NotSame(gp1, gp2);
         // 已退出的结算状态忽略后续操作。
         settlement.ReturnToMenu();
         Assert.Same(play2, app.CurrentState);
@@ -203,33 +240,29 @@ public class AppTests
         gp2.RequestFinish(GamePlayOutcome.Victory);
         app.Update(1.25);
         settlement = Assert.IsType<GamePlaySettlementAppState>(app.CurrentState);
-        Assert.Equal(new GamePlayResult(GamePlayOutcome.Victory, 100UL, 1.25), settlement.Result);
+        Assert.Equal(new GamePlayResult(GamePlayOutcome.Victory, gp2.Randoms.Seed, 1.25), settlement.Result);
 
         var gp3 = settlement.RestartSameSeed()!;
         var play3 = Assert.IsType<GamePlayAppState>(app.CurrentState);
         Assert.Same(gp3, play3.GamePlay);
-        Assert.Equal(100UL, gp3.Randoms.Seed);
+        Assert.Equal(settlement.Result.Seed, gp3.Randoms.Seed);
 
         gp3.RequestFinish(GamePlayOutcome.Defeat);
         app.Update(0.1);
         settlement = Assert.IsType<GamePlaySettlementAppState>(app.CurrentState);
         settlement.ReturnToMenu();
         Assert.IsType<MainMenuAppState>(app.CurrentState);
-        Assert.Equal([42UL, 100UL, 100UL], startedSeeds);
     }
 
     [Fact]
-    public void Start_And_Restart_Factory_Failure_Preserves_Current_State()
+    public void Start_And_Restart_Creation_Failure_Preserves_Current_State()
     {
-        var info = CreateInfo();
         var shouldThrow = true;
-        var options = new GameFlowOptions(
-            GamePlayFactory: (seed, _) =>
-                shouldThrow ? throw new InvalidOperationException("boom") : CreateGamePlay(seed),
-            StartInfosProvider: () => [info],
-            RandomSeedFactory: () => 5UL);
+        var info = CreateInfo("unstable", "unstable_entity");
+        var entityType = new ToggleThrowingEntityType(info.PlayerEntity, () => shouldThrow);
+        using var _ = IsolateStartRegistries([info], [entityType]);
 
-        var select = new GameStartSelectionAppState(options);
+        var select = new GameStartSelectionAppState();
         using var app = new CommonApp(select);
 
         Assert.Throws<InvalidOperationException>(() => select.StartGame(1UL, info));

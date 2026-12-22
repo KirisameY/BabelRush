@@ -8,6 +8,7 @@ using KirisameY.Registration.Data;
 
 namespace BabelRushR.Mvvm.Test;
 
+[Collection("Registry")]
 public class GamePlaySettlementViewModelTests
 {
     private static GameStartInfo CreateInfo(string key = "hero") =>
@@ -38,33 +39,25 @@ public class GamePlaySettlementViewModelTests
     public void Commands_Forward_To_State_And_Stop_After_Dispose()
     {
         var info = CreateInfo();
-        var seeds = new List<ulong>();
-        var options = new GameFlowOptions(
-            GamePlayFactory: (seed, _) =>
-            {
-                seeds.Add(seed);
-                return CommonGamePlay.Create(seed, new TestEntity(maxHP: 10));
-            },
-            EntityTypeResolver: key => new RecordEntityType(key, 20),
-            RandomSeedFactory: () => 555UL);
+        using var _ = RegistryTestAccessor.IsolateStartRegistries([info], [new RecordEntityType(info.PlayerEntity, 20)]);
 
-        var settlement1 = new GamePlaySettlementAppState(info, new GamePlayResult(GamePlayOutcome.Defeat, 42UL, 3.0), options);
+        var settlement1 = new GamePlaySettlementAppState(info, new GamePlayResult(GamePlayOutcome.Defeat, 42UL, 3.0));
         using var app = new CommonApp(settlement1);
         using var vm1 = new GamePlaySettlementViewModel(settlement1);
 
         vm1.Restart();
-        Assert.IsType<GamePlayAppState>(app.CurrentState);
-        Assert.Equal([555UL], seeds);
+        var play1 = Assert.IsType<GamePlayAppState>(app.CurrentState);
+        Assert.Same(info, play1.StartInfo);
 
-        var settlement2 = new GamePlaySettlementAppState(info, new GamePlayResult(GamePlayOutcome.Victory, 77UL, 8.0), options);
+        var settlement2 = new GamePlaySettlementAppState(info, new GamePlayResult(GamePlayOutcome.Victory, 77UL, 8.0));
         app.TransitionTo(settlement2);
         using var vm2 = new GamePlaySettlementViewModel(settlement2);
 
         vm2.RestartSameSeed();
-        Assert.IsType<GamePlayAppState>(app.CurrentState);
-        Assert.Equal([555UL, 77UL], seeds);
+        var play2 = Assert.IsType<GamePlayAppState>(app.CurrentState);
+        Assert.Equal(77UL, play2.GamePlay.Randoms.Seed);
 
-        var settlement3 = new GamePlaySettlementAppState(info, new GamePlayResult(GamePlayOutcome.Defeat, 88UL, 1.0), options);
+        var settlement3 = new GamePlaySettlementAppState(info, new GamePlayResult(GamePlayOutcome.Defeat, 88UL, 1.0));
         app.TransitionTo(settlement3);
         var vm3 = new GamePlaySettlementViewModel(settlement3);
         vm3.Dispose();
@@ -73,7 +66,6 @@ public class GamePlaySettlementViewModelTests
         vm3.RestartSameSeed();
         vm3.ReturnToMenu();
         Assert.Same(settlement3, app.CurrentState);
-        Assert.Equal([555UL, 77UL], seeds);
 
         using var vm3Active = new GamePlaySettlementViewModel(settlement3);
         vm3Active.ReturnToMenu();

@@ -11,6 +11,7 @@ using KirisameY.Registration.Data;
 
 namespace BabelRushR.Mvvm.Test;
 
+[Collection("Registry")]
 public class AppViewModelTests
 {
     private static readonly MethodInfo RaisePropertyChangedMethod =
@@ -51,18 +52,9 @@ public class AppViewModelTests
     public void Full_Navigation_Loop_Transitions_Through_Menu_Select_Play_And_Settlement()
     {
         var info = CreateInfo("mage");
-        var started = new List<(ulong Seed, GameStartInfo Info)>();
-        var options = new GameFlowOptions(
-            GamePlayFactory: (seed, startInfo) =>
-            {
-                started.Add((seed, startInfo));
-                return CreateGamePlay(seed);
-            },
-            StartInfosProvider: () => [info],
-            EntityTypeResolver: key => new RecordEntityType(key, 20),
-            RandomSeedFactory: () => 99UL);
+        using var _ = RegistryTestAccessor.IsolateStartRegistries([info], [new RecordEntityType(info.PlayerEntity, 20)]);
 
-        using var app = new CommonApp(new MainMenuAppState(options));
+        using var app = new CommonApp(new MainMenuAppState());
         using var root = new AppViewModel(app);
 
         var menu = Assert.IsType<MainMenuViewModel>(root.CurrentScreen);
@@ -75,7 +67,7 @@ public class AppViewModelTests
         select.SetSeedText("123");
         select.Start();
         var play = Assert.IsType<GamePlayViewModel>(root.CurrentScreen);
-        Assert.Equal([(123UL, info)], started);
+        Assert.Equal(123UL, play.SourceGamePlay.Randoms.Seed);
 
         play.Abandon();
         Assert.Same(play, root.CurrentScreen);
@@ -88,14 +80,17 @@ public class AppViewModelTests
 
         settlement.Restart();
         var restarted = Assert.IsType<GamePlayViewModel>(root.CurrentScreen);
-        Assert.Equal([(123UL, info), (99UL, info)], started);
+        Assert.NotSame(play.SourceGamePlay, restarted.SourceGamePlay);
+        var restartedSeed = restarted.SourceGamePlay.Randoms.Seed;
 
         restarted.Abandon();
         root.Update(1.0);
         settlement = Assert.IsType<GamePlaySettlementViewModel>(root.CurrentScreen);
+        Assert.Equal(restartedSeed, settlement.Seed);
+
         settlement.RestartSameSeed();
         var sameSeed = Assert.IsType<GamePlayViewModel>(root.CurrentScreen);
-        Assert.Equal([(123UL, info), (99UL, info), (99UL, info)], started);
+        Assert.Equal(restartedSeed, sameSeed.SourceGamePlay.Randoms.Seed);
 
         sameSeed.Abandon();
         root.Update(0.25);
@@ -112,12 +107,7 @@ public class AppViewModelTests
         var gamePlay = CreateGamePlay(7UL);
         gamePlay.Disposing += () => trace.Add("gp:disposing");
 
-        var options = new GameFlowOptions(
-            GamePlayFactory: (_, _) => gamePlay,
-            StartInfosProvider: () => [info],
-            EntityTypeResolver: key => new RecordEntityType(key, 20));
-
-        using var app = new CommonApp(new GamePlayAppState(gamePlay, info, options));
+        using var app = new CommonApp(new GamePlayAppState(gamePlay, info));
         using var root = new AppViewModel(app);
 
         var gameScreen = Assert.IsType<GamePlayViewModel>(root.CurrentScreen);
@@ -153,10 +143,7 @@ public class AppViewModelTests
     [Fact]
     public void QuitRequested_Forwards_Until_Dispose_And_Wildcard_Notification_Does_Not_Rebuild_Screen()
     {
-        var options = new GameFlowOptions(
-            StartInfosProvider: () => [CreateInfo()],
-            EntityTypeResolver: key => new RecordEntityType(key, 20));
-        using var app = new CommonApp(new MainMenuAppState(options));
+        using var app = new CommonApp(new MainMenuAppState());
         using var root = new AppViewModel(app);
 
         var quits = 0;

@@ -3,15 +3,11 @@ using BabelRushR.Core.GamePlay;
 
 namespace BabelRushR.Core.App.States;
 
-public sealed class GamePlayAppState(
-    IGamePlay gamePlay,
-    GameStartInfo startInfo,
-    GameFlowOptions? options = null)
+public sealed class GamePlayAppState(IGamePlay gamePlay, GameStartInfo startInfo)
     : IAppState, IUpdatable, IDisposable
 {
     private readonly IGamePlay _gamePlay = gamePlay;
     private readonly GameStartInfo _startInfo = startInfo;
-    private readonly GameFlowOptions _options = options ?? GameFlowOptions.Default;
     private IApp? _app;
 
     public IGamePlay GamePlay => _gamePlay;
@@ -39,5 +35,5 @@ public sealed class GamePlayAppState(
     }
 
     private void OnGamePlayFinishing(GamePlayResult result) =>
-        _app?.TransitionTo(new GamePlaySettlementAppState(_startInfo, result, _options));
+        _app?.TransitionTo(new GamePlaySettlementAppState(_startInfo, result));
 }

@@ -13,22 +13,27 @@ public sealed record StartingDeckEntryViewModel(RegKey CardKey, int Count);
 
 public sealed class GameStartOptionViewModel : ViewModelBase
 {
-    private readonly Action<GameStartOptionViewModel>? _onSelect;
-    private readonly NotifiableList<StartingDeckEntryViewModel> _startingDeck;
+    #region Construction
 
     public GameStartOptionViewModel(
         GameStartInfo source,
-        Func<RegKey, IEntityType>? entityTypeResolver = null,
         Action<GameStartOptionViewModel>? onSelect = null)
     {
         Source    = source;
         _onSelect = onSelect;
-        MaxHP     = ResolveMaxHP(source, entityTypeResolver);
+        MaxHP     = ResolveMaxHP(source);
 
         var (deck, total) = AggregateDeck(source.StartingDeck);
         _startingDeck  = [.. deck];
         TotalCardCount = total;
     }
+
+    private readonly Action<GameStartOptionViewModel>? _onSelect;
+
+    #endregion
+
+
+    #region Data & Selection
 
     public GameStartInfo Source { get; }
 
@@ -38,6 +43,7 @@ public sealed class GameStartOptionViewModel : ViewModelBase
 
     public int MaxHP { get; }
 
+    private readonly NotifiableList<StartingDeckEntryViewModel> _startingDeck;
     public IReadOnlyNotifiableList<StartingDeckEntryViewModel> StartingDeck =>
         field ??= _startingDeck.AsReadOnlyNotifiableList();
 
@@ -51,12 +57,12 @@ public sealed class GameStartOptionViewModel : ViewModelBase
 
     public void Select() => _onSelect?.Invoke(this);
 
-    private static int ResolveMaxHP(GameStartInfo source, Func<RegKey, IEntityType>? entityTypeResolver)
+    private static int ResolveMaxHP(GameStartInfo source)
     {
         if (ReferenceEquals(source, GameStartInfos.Fallback))
             return PlaceHolderEntityType.Instance.CreateEntity().Health.MaxHP.Value;
 
-        var entityType = (entityTypeResolver ?? (key => EntityType.Registry[key]))(source.PlayerEntity);
+        var entityType = EntityType.Registry[source.PlayerEntity];
         return entityType switch
         {
             DelayedRecordEntityType delayed => delayed.MaxHP,
@@ -95,4 +101,6 @@ public sealed class GameStartOptionViewModel : ViewModelBase
 
         return (deck, total);
     }
+
+    #endregion
 }

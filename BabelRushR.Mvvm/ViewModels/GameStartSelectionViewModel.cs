@@ -22,7 +22,7 @@ public sealed class GameStartSelectionViewModel : ViewModelBase, IScreenViewMode
         [
             .. state.AvailableStartInfos
                     .OrderBy(info => info.ID.ToString(), StringComparer.Ordinal)
-                    .Select(info => Track(new GameStartOptionViewModel(info, state.ResolveEntityType, option => Select(option)))),
+                    .Select(info => Track(new GameStartOptionViewModel(info, option => Select(option)))),
         ];
         SelectedOption = _options.Count > 0 ? _options[0] : null;
     }
@@ -97,15 +97,15 @@ public sealed class GameStartSelectionViewModel : ViewModelBase, IScreenViewMode
         }
 
         startInfo = selected.Source;
-        seed      = ResolveSeed(SeedText, _state.NextRandomSeed);
+        seed      = ResolveSeed(SeedText);
         return true;
     }
 
-    private static ulong ResolveSeed(string seedText, Func<ulong> randomSeedFactory)
+    private static ulong ResolveSeed(string seedText)
     {
         var trimmed = seedText.Trim();
         if (trimmed.Length == 0)
-            return randomSeedFactory();
+            return unchecked((ulong)Random.Shared.NextInt64());
 
         if (ulong.TryParse(trimmed, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
             return parsed;

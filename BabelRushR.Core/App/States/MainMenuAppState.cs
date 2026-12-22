@@ -1,8 +1,7 @@
 namespace BabelRushR.Core.App.States;
 
-public sealed class MainMenuAppState(GameFlowOptions? options = null) : IAppState
+public sealed class MainMenuAppState : IAppState
 {
-    private readonly GameFlowOptions _options = options ?? GameFlowOptions.Default;
     private IApp? _app;
 
     void IAppState.OnEnter(IApp app) => _app = app;
@@ -12,7 +11,7 @@ public sealed class MainMenuAppState(GameFlowOptions? options = null) : IAppStat
         if (ReferenceEquals(_app, app)) _app = null;
     }
 
-    public void OpenCharacterSelect() => _app?.TransitionTo(new GameStartSelectionAppState(_options));
+    public void OpenCharacterSelect() => _app?.TransitionTo(new GameStartSelectionAppState());
 
     public void Quit() => _app?.RequestQuit();
 }

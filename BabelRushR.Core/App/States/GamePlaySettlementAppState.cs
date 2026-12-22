@@ -2,15 +2,10 @@ using BabelRushR.Core.GamePlay;
 
 namespace BabelRushR.Core.App.States;
 
-public sealed class GamePlaySettlementAppState(
-    GameStartInfo startInfo,
-    GamePlayResult result,
-    GameFlowOptions? options = null)
-    : IAppState
+public sealed class GamePlaySettlementAppState(GameStartInfo startInfo, GamePlayResult result) : IAppState
 {
     private readonly GameStartInfo _startInfo = startInfo;
     private readonly GamePlayResult _result = result;
-    private readonly GameFlowOptions _options = options ?? GameFlowOptions.Default;
     private IApp? _app;
 
     public GameStartInfo StartInfo => _startInfo;
@@ -24,9 +19,9 @@ public sealed class GamePlaySettlementAppState(
         if (ReferenceEquals(_app, app)) _app = null;
     }
 
-    public void ReturnToMenu() => _app?.TransitionTo(new MainMenuAppState(_options));
+    public void ReturnToMenu() => _app?.TransitionTo(new MainMenuAppState());
 
-    public IGamePlay? Restart() => StartWithSeed(_options.NextRandomSeed());
+    public IGamePlay? Restart() => StartWithSeed(unchecked((ulong)Random.Shared.NextInt64()));
 
     public IGamePlay? RestartSameSeed() => StartWithSeed(_result.Seed);
 
@@ -34,9 +29,9 @@ public sealed class GamePlaySettlementAppState(
     {
         if (_app is not { } app) return null;
 
-        // 先创建新局再切换状态，避免工厂抛异常时破坏当前结算状态。
-        var gamePlay = _options.CreateGamePlay(seed, _startInfo);
-        app.TransitionTo(new GamePlayAppState(gamePlay, _startInfo, _options));
+        // 先创建新局再切换状态，避免创建异常时破坏当前结算状态。
+        var gamePlay = CommonGamePlay.Create(seed, _startInfo);
+        app.TransitionTo(new GamePlayAppState(gamePlay, _startInfo));
         return gamePlay;
     }
 }
