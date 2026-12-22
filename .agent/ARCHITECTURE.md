@@ -8,7 +8,7 @@
 │  启动引导：BabelRushSceneTree（自定义 MainLoop）+ LoadingUI           │
 │  主干入口：Main（绑 AppViewModel.CurrentScreen，经 ScreenViews 分发） │
 │  多态页面：ScreenViews.Dispatch（MainMenuUI / CharacterSelectUI /    │
-│           GamePlayUI）                                               │
+│           GamePlayUI / GamePlaySettlementUI）                        │
 │  节点脚本：GamePlayUI / SceneUI / SceneObjectUI / EntityUI / CardUI  │
 │           HandCardsUI（含 Presentation 分部）                        │
 │  多态视图：SceneObjectViews.Dispatch（TypeDispatch）                 │
@@ -19,11 +19,13 @@
 ┌──────────────────────────────────▼───────────────────────────────────┐
 │  BabelRushR.Mvvm                                                     │
 │  VM 树：AppViewModel ▸ CurrentScreen (IScreenViewModel)                │
+│        （由 AppStateViewModels.Dispatch 按 IAppState 运行时类型创建）  │
 │        ├─ MainMenuViewModel                                          │
 │        ├─ GameStartSelectionViewModel ▸ GameStartOptionViewModel     │
-│        └─ GamePlayViewModel ▸ SceneViewModel ▸ SceneObjectViewModel  │
-│           （EntityViewModel ▸ HealthBarViewModel / PlainSceneObjVM） │
-│           ▸ CardDeckViewModel ▸ CardViewModel ▸ EntityActionVM       │
+│        ├─ GamePlayViewModel ▸ SceneViewModel ▸ SceneObjectViewModel  │
+│        │  （EntityViewModel ▸ HealthBarViewModel / PlainSceneObjVM） │
+│        │  ▸ CardDeckViewModel ▸ CardViewModel ▸ EntityActionVM       │
+│        └─ GamePlaySettlementViewModel                                │
 │  多态分发：DispatchManager / TypeDispatch<TSource, TResult>          │
 │  基础设施：ViewModelBase / PropertyChangeReactor / CollectionWrapper │
 └──────────────────────────────────┬───────────────────────────────────┘
@@ -45,9 +47,9 @@
 
 | 命名空间 | 职责 | 关键类型 |
 | --- | --- | --- |
-| `App` | 应用宿主、当前单局会话生命周期与开局入口 | `IApp` / `CommonApp`、`AppEvent` / `AppGamePlayStartedEvent` / `AppGamePlayEndedEvent` |
+| `App` | 通用应用状态宿主与各具体页面状态 | `IApp` / `CommonApp`、`IAppState`、`AppEvent` / `AppStateChangedEvent`、`GameFlowOptions`、`MainMenuAppState`、`GameStartSelectionAppState`、`GamePlayAppState`、`GamePlaySettlementAppState` |
 | `Common` | 基础设施、扫描器、日志、序列化 | `ObservableObject`、`IUpdatable`、`AttributedTypeScanner`、`Logging`、`SerializingOptions` |
-| `GamePlay` | 一局游戏的根、玩家状态、开局信息、随机器、附加逻辑 | `IGamePlay` / `CommonGamePlay`、`IPlayerState` / `CommonPlayerState`、`GameStartInfo` / `GameStartInfos`、`GameRandoms`、`GamePlayAttachedLogicManager` |
+| `GamePlay` | 一局游戏的根、玩家状态、开局信息、单局结束、随机器、附加逻辑 | `IGamePlay` / `CommonGamePlay`、`GamePlayOutcome` / `GamePlayResult`、`PlayerDefeatLogic`、`IPlayerState` / `CommonPlayerState`、`GameStartInfo` / `GameStartInfos`、`GameRandoms`、`GamePlayAttachedLogicManager` |
 | `Battle` | 战斗状态、双方阵营、遇敌触发与战斗结算 | `Battle`、`BattleAttachment`、`BattleSide`、`BattleEndReason`、`BattleEvent` 分支、`BattleSettlement`、`EnemyEncounterTriggerObject`、`EnemyGroupExpression` |
 | `Loot` | 掉落表与奖励定义 | `ILootTable` / `LootTable`、`CardChoiceLootTable`、`CompositeLootTable`、`IReward` / `CardChoiceReward` |
 | `Scenery` / `Scenery.Objects` | 场景与多态场景物件 | `IScene` / `CommonScene`、`ISceneObject` / `SceneObjectBase`、`PlayerTriggerObject`、`ISceneObjectExpression`、`SceneObjectPlacement` |
@@ -73,9 +75,11 @@ PlayerState.Update(delta)     ← 先回费
 Scene.Update(delta)           ← 再推进场景物件
   ↓
 DrainDeferredActions()        ← FIFO 排干帧末延迟队列（含执行期新入队任务，上限 1024 步）
+  ↓
+RaisePendingFinish()          ← 若有待处理的 RequestFinish，在当帧真正最末触发 Finishing(GamePlayResult)
 ```
 
-**先玩家状态、后场景、最后排干延迟队列**是固定契约：实体在 `DoUpdate` 中必须看到本帧已经回过费的 AP；通过 `IGamePlay.Defer(Action)` 登记的跨系统后续动作（如离场退战、战后开结算）统一在帧末执行，避免嵌套进上一条事件的回调中。`Dispose()` 会清空并忽略后续入队的延迟任务。
+**先玩家状态、后场景、再排干延迟队列、最后触发单局结束事件**是固定契约：实体在 `DoUpdate` 中必须看到本帧已经回过费的 AP；通过 `IGamePlay.Defer(Action)` 登记的跨系统后续动作（如离场退战、战后开结算）统一在帧末执行，避免嵌套进上一条事件的回调中；`RequestFinish(GamePlayOutcome)` 只锁存首次请求并在 `DrainDeferredActions()` 之后触发一次 `Finishing`（`IGamePlay` 本身不暴露 `IsEnded`，由上层 `GamePlayAppState` 接管状态切换与释放）。`PlayerDefeatLogic` 作为 `[GamePlayAttachedLogic]` 在 `PCEntity` 死亡时自动调用 `RequestFinish(GamePlayOutcome.Defeat)`。`Dispose()` 会清空并忽略后续入队的延迟任务与结束请求。
 
 `CommonScene.Update(delta)` 分三段（[CommonScene.cs](../BabelRushR.Core/Scenery/CommonScene.cs)）：
 
@@ -109,8 +113,7 @@ DrainDeferredActions()        ← FIFO 排干帧末延迟队列（含执行期�
 ```
 KirisameY.EventBus.BaseEvent
  ├── AppEvent
- │     ├── AppGamePlayStartedEvent(IGamePlay GamePlay)
- │     └── AppGamePlayEndedEvent(IGamePlay GamePlay)
+ │     └── AppStateChangedEvent(IAppState? OldState, IAppState? NewState)
  └── GamePlayEvent
        ├── GamePlaySceneReplacedEvent(OldScene, NewScene)
        ├── PlayerStateEvent
@@ -240,14 +243,18 @@ KirisameY.EventBus.BaseEvent
 - **数据注册表（`DataRegistrationManager`）**：内置 `[AutoContentsLoader("/data")]` 的 `DataLoader` 在创建时复用 `AttributedTypeScanner` 扫描 `[DataRegisterInitialize]` 并通过 `RuntimeHelpers.RunClassConstructor` 触发所有静态注册表初始化（当前含 `CardType`、`CardPool`、`LootTable`、`GameStartInfos`、`EntityType`、`EntityBehaviorType`、`EntityActionType`、`RoomDefinition`、`LevelDefinition`），在 `DataLoader.Dispose()` 时触发 `RegisterDone` 冻结注册表。
 - **TOML 反序列化配置收集（`SerializingOptions.CollectOptions()`）**：一次性扫描 `[TomlBaseType<TBase>("disc")]`、`[TomlConverterFor]` / `ICollectableConverter<TSelf>`（后者优先）、`[TomlTypeInfo]` + `ICollectableTypeInfo<TSelf>`。扫描复用 `AttributedTypeScanner`（只扫 Core 及直接引用 Core 的非动态程序集，按程序集名 → 类型全名稳定排序）。
 
-### 11. App：应用宿主与单局会话生命周期
+### 11. App：通用状态宿主与页面状态机
 
-`IApp` / `CommonApp`（[IApp.cs](../BabelRushR.Core/App/IApp.cs)、[CommonApp.cs](../BabelRushR.Core/App/CommonApp.cs)、[AppEvents.cs](../BabelRushR.Core/App/AppEvents.cs)）位于 `IGamePlay` 之上，统一托管当前活跃单局的创建、替换、结束、帧推进与释放：
+`IApp` / `CommonApp`（[IApp.cs](../BabelRushR.Core/App/IApp.cs)、[CommonApp.cs](../BabelRushR.Core/App/CommonApp.cs)、[IAppState.cs](../BabelRushR.Core/App/IAppState.cs)、[AppEvents.cs](../BabelRushR.Core/App/AppEvents.cs)）不直接依赖任何具体游戏内容类型，仅托管 `CurrentState`（`IAppState?`）、`EventBus<AppEvent>` 与 `QuitRequested` 事件：
 
-- 构造接收可选的 `gamePlayFactory`（默认 `CommonGamePlay.Create`）与 `startInfosProvider`（默认 `GameStartInfos.Registry.Values`），暴露 `ActiveGamePlay`、`IsInGame`、`AvailableGameStartInfos` 与独立的 `EventBus<AppEvent>`。
-- **`StartGamePlay(seed, startInfo)`**：先调用工厂创建新局（避免工厂抛异常破坏旧会话），再写入新 `ActiveGamePlay` 并发出 `ActiveGamePlay` / `IsInGame` 属性通知；若存在旧局，先发布 `AppGamePlayEndedEvent(old)` 再释放旧局，最后发布 `AppGamePlayStartedEvent(next)`。
-- **`EndGamePlay()` / `Dispose()`**：严格保证「先清空并通知 `ActiveGamePlay` / `IsInGame` → 再发布 `AppGamePlayEndedEvent` → 最后释放旧 `IGamePlay`」，确保订阅者在回调中读取到的旧局尚未释放；`Dispose()` 幂等且在释放活跃局后再触发 `Disposing`，释放后调用 `StartGamePlay` 抛 `ObjectDisposedException`。
-- **`Update(delta)`**：忽略已释放、非有限值或 `<= 0` 的 `delta`，其余转发给当前 `ActiveGamePlay`。
+- **`TransitionTo(next)`**：按「`old.OnExit` → 更新 `_currentState` → `next.OnEnter` → 发出 `CurrentState` 属性通知 → 发布 `AppStateChangedEvent(old, next)` → 释放 `(old as IDisposable)`」顺序执行，确保视图层与订阅者在卸载解绑时读取到的旧资源仍未释放。
+- **`Update(delta)`**：忽略已释放、非有限值或 `<= 0` 的 `delta`，当前状态实现 `IUpdatable` 时转发。
+- **`Dispose()`**：幂等，退出并通知/发布置空后的 `CurrentState`，释放旧状态后再触发 `Disposing`；释放后调用 `TransitionTo` 抛 `ObjectDisposedException`。
+- **具体状态（`BabelRushR.Core/App/States/`）**：共用 `GameFlowOptions`（封装 `GamePlayFactory`、`StartInfosProvider`、`EntityTypeResolver`、`RandomSeedFactory`）：
+  - `MainMenuAppState`：`OpenCharacterSelect()`、`Quit()`；
+  - `GameStartSelectionAppState`：`AvailableStartInfos`、`ResolveEntityType`、`NextRandomSeed`、`Back()`、`StartGame(seed, startInfo)`（先调用工厂创建新局再切换状态，避免异常破坏选角状态）；
+  - `GamePlayAppState`：实现 `IUpdatable` 与 `IDisposable`，在 `OnEnter`/`OnExit` 订阅/退订 `IGamePlay.Finishing` 并在触发时切向 `GamePlaySettlementAppState`；`Dispose()` 负责释放 `IGamePlay`；
+  - `GamePlaySettlementAppState`：持有不可变的 `StartInfo` 与 `GamePlayResult(Outcome, Seed, ElapsedTime)`，提供 `Restart()`、`RestartSameSeed()`、`ReturnToMenu()`（重开同样先创建新局再切换）。
 
 ---
 
@@ -271,30 +278,33 @@ KirisameY.EventBus.BaseEvent
 
 ```
 AppViewModel（不拥有 IApp）
- └── CurrentScreen: IScreenViewModel?
+ └── CurrentScreen: IScreenViewModel?（由 AppStateViewModels.Dispatch 按 IAppState 创建）
       ├── MainMenuViewModel
       ├── GameStartSelectionViewModel                ← 按 ID 稳定排序，Track 所有 Option
       │    └── Options: IReadOnlyNotifiableList<GameStartOptionViewModel>
-      └── GamePlayViewModel（不拥有 IGamePlay）
-           ├── Scene (SceneViewModel)                ← Track，切换场景时旧树整体 Dispose
-           │    └── Objects: IReadOnlyNotifiableCollection<SceneObjectViewModel>
-           │          │  由 SceneObjectViewModels.Dispatch 按运行时类型创建：
-           │          ├── IEntity      ──► EntityViewModel ──► HealthBar (HealthBarViewModel)
-           │          │                                     └─► PendingAction (EntityPendingActionViewModel?) ──► Action (EntityActionViewModel)
-           │          └── ISceneObject ──► PlainSceneObjectViewModel
-           └── CardDeck (CardDeckViewModel)
-                └── HandPile: IReadOnlyNotifiableList<CardViewModel>
-                     └── Actions: IReadOnlyNotifiableList<EntityActionViewModel>
+      ├── GamePlayViewModel（不拥有 IGamePlay）
+      │    ├── Scene (SceneViewModel)                ← Track，切换场景时旧树整体 Dispose
+      │    │    └── Objects: IReadOnlyNotifiableCollection<SceneObjectViewModel>
+      │    │          │  由 SceneObjectViewModels.Dispatch 按运行时类型创建：
+      │    │          ├── IEntity      ──► EntityViewModel ──► HealthBar (HealthBarViewModel)
+      │    │          │                                     └─► PendingAction (EntityPendingActionViewModel?) ──► Action (EntityActionViewModel)
+      │    │          └── ISceneObject ──► PlainSceneObjectViewModel
+      │    └── CardDeck (CardDeckViewModel)
+      │         └── HandPile: IReadOnlyNotifiableList<CardViewModel>
+      │              └── Actions: IReadOnlyNotifiableList<EntityActionViewModel>
+      └── GamePlaySettlementViewModel
 ```
 
-### 4. 应用根 VM、页面契约与开局选择 VM
+### 4. 应用根 VM、状态分发与各页面 VM
 
 - `IScreenViewModel`（[IScreenViewModel.cs](../BabelRushR.Mvvm/ViewModels/IScreenViewModel.cs)）继承 `INotifyPropertyChanged` 与 `IDisposable`，用作顶层互斥页面的统一接口（兼容 `ViewModelBase` 与 `ViewModelBase<TSelf>` 两条继承链）。
-- `AppViewModel`（[AppViewModel.cs](../BabelRushR.Mvvm/ViewModels/AppViewModel.cs)）继承 `ViewModelBase<AppViewModel>`，不拥有 `IApp`。初始化时按 `IApp.ActiveGamePlay` 决定起始页面（有局进 `GamePlayViewModel`，否则进 `MainMenuViewModel`），并监听 `IApp.ActiveGamePlay` 变更：有新局直接切换到新 `GamePlayViewModel`，清空时仅在当前处于 `GamePlayViewModel` 才退回主菜单（避免通配属性通知把停留在选角页的用户踢回主菜单）。`SwitchScreen` 严格按「同步发 `CurrentScreen` 属性通知让视图卸载解绑 → 再释放旧页面 VM → 返回 `CommonApp` 后再发布结束事件并释放旧 `IGamePlay`」顺序执行。
-- `MainMenuViewModel`（[MainMenuViewModel.cs](../BabelRushR.Mvvm/ViewModels/MainMenuViewModel.cs)）接收可选 `onStartGame` / `onQuit` 回调，暴露 `StartGame()` 与 `Quit()`（释放后自动忽略）。
-- `GamePlayViewModel`（[GamePlayViewModel.cs](../BabelRushR.Mvvm/ViewModels/GamePlayViewModel.cs)）新增 `SourceGamePlay`、可选 `onReturnToMenu` 回调、`CanReturnToMenu` 与 `ReturnToMenu()`，保持「不拥有 `IGamePlay`」契约。
+- `AppStateViewModels`（[AppStateViewModels.cs](../BabelRushR.Mvvm/ViewModels/AppStateViewModels.cs)）标注 `[DispatchContainer]`，声明 `TypeDispatch<IAppState, IScreenViewModel>` 将四个具体 Core 状态分别映射为 `MainMenuViewModel`、`GameStartSelectionViewModel`、`GamePlayViewModel` 与 `GamePlaySettlementViewModel`。
+- `AppViewModel`（[AppViewModel.cs](../BabelRushR.Mvvm/ViewModels/AppViewModel.cs)）继承 `ViewModelBase<AppViewModel>`，不拥有 `IApp`。仅监听 `IApp.CurrentState`（内部缓存 `_currentAppState` 对通配通知去重），状态变化时经 `AppStateViewModels.Dispatch` 创建新页面 VM，严格按「同步发 `CurrentScreen` 属性通知让视图卸载解绑 → 再释放旧页面 VM → 返回 `CommonApp` 后再发布 `AppStateChangedEvent` 并释放旧状态与旧 `IGamePlay`」顺序执行；同时转发 `IApp.QuitRequested`。
+- `MainMenuViewModel`（[MainMenuViewModel.cs](../BabelRushR.Mvvm/ViewModels/MainMenuViewModel.cs)）封装 `MainMenuAppState`，暴露 `StartGame()` 与 `Quit()`（释放后自动忽略）。
+- `GamePlayViewModel`（[GamePlayViewModel.cs](../BabelRushR.Mvvm/ViewModels/GamePlayViewModel.cs)）保持「不拥有 `IGamePlay`」契约，暴露 `SourceGamePlay` 与 `Abandon()`（请求 `GamePlayOutcome.Defeat`，由帧末 `Finishing` 交接给结算状态）。
+- `GamePlaySettlementViewModel`（[GamePlaySettlementViewModel.cs](../BabelRushR.Mvvm/ViewModels/GamePlaySettlementViewModel.cs)）封装 `GamePlaySettlementAppState`，暴露 `Outcome`、`IsVictory`、`StartInfoID`、`Seed`、`ElapsedTime` 与 `Restart()` / `RestartSameSeed()` / `ReturnToMenu()`（释放后自动忽略）。
 - `GameStartOptionViewModel`（[GameStartOptionViewModel.cs](../BabelRushR.Mvvm/ViewModels/GameStartOptionViewModel.cs)）继承 `ViewModelBase`，封装单个 `GameStartInfo`，暴露 `IsSelected`、`Select()` 与 `IReadOnlyNotifiableList<StartingDeckEntryViewModel>` 类型的 `StartingDeck`；构造时一次性解析 `MaxHP`（优先直接读取 `DelayedRecordEntityType` / `RecordEntityType`，其余类型回退创建临时实体查询）并按首次出现顺序聚合起始牌组（忽略 `Count <= 0` 的条目并计算 `TotalCardCount`）。
-- `GameStartSelectionViewModel`（[GameStartSelectionViewModel.cs](../BabelRushR.Mvvm/ViewModels/GameStartSelectionViewModel.cs)）实现 `IScreenViewModel`，构造时通过 `Track` 托管所有 `Options`；暴露 `SelectedOption`（有选项时默认选第 1 项并同步维护选项 `IsSelected`）、`CanStart`、`SeedText`、`SetSeedText(...)`、`Back()` 与 `Start()`；`TryResolveStartRequest` 在留空时使用随机种子工厂，纯数字按 `ulong` 解析，其余文本经 `XxHash64` 稳定哈希为跨进程确定性种子。
+- `GameStartSelectionViewModel`（[GameStartSelectionViewModel.cs](../BabelRushR.Mvvm/ViewModels/GameStartSelectionViewModel.cs)）实现 `IScreenViewModel`，封装 `GameStartSelectionAppState`，构造时通过 `Track` 托管所有 `Options`；暴露 `SelectedOption`（有选项时默认选第 1 项并同步维护选项 `IsSelected`）、`CanStart`、`SeedText`、`SetSeedText(...)`、`Back()` 与 `Start()`；`TryResolveStartRequest` 在留空时使用随机种子工厂，纯数字按 `ulong` 解析，其余文本经 `XxHash64` 稳定哈希为跨进程确定性种子。
 
 ---
 
@@ -335,9 +345,9 @@ AppViewModel（不拥有 IApp）
   - 后台加载完成后，在主线程调用 `DispatchManager.Initialize()`（确保内容包 DLL 内的 `[DispatchContainer]` 已加载），卸载 `LoadingUI` 并将暂存的启动场景挂回 `Root` 并设回 `CurrentScene`。
 - **内置 `core` 内容包**：`Contents/core/` 纳入主仓库版控，承载 UI 通用本地化文本（`core:ui.*`）；其它内容包（如 `babelrush`）通过 `load_after = ["core"]` 保证在 `core` 之后加载。
 - **主入口场景与页面分发（`Main` & `ScreenViews`）**（[Main.cs](../BabelRush/Main.cs)、[ScreenViews.cs](../BabelRush/GUI/ScreenViews.cs)）：
-  - `project.godot` 设 `run/main_scene="res://Main.tscn"`。`Main` 仅持有 `CommonApp`、`AppViewModel` 与单向属性绑定 `_appViewModel.CurrentScreen → CurrentScreen`，并在 `_Process(double delta)` 中统一驱动 `_appViewModel.Update(delta)`。
-  - `ScreenViews` 标注 `[DispatchContainer]`，声明 `TypeDispatch<IScreenViewModel, Node>` 将 `MainMenuViewModel`、`GameStartSelectionViewModel`、`GamePlayViewModel` 分别映射到 `MainMenuUI`（[MainMenuUI.cs](../BabelRush/GUI/Menu/MainMenuUI.cs)）、`CharacterSelectUI`（[CharacterSelectUI.cs](../BabelRush/GUI/Menu/CharacterSelectUI.cs)，子组件为 [CharacterOptionButtonUI.cs](../BabelRush/GUI/Menu/Components/CharacterOptionButtonUI.cs) 与 [CharacterDetailUI.cs](../BabelRush/GUI/Menu/Components/CharacterDetailUI.cs)）与 `GamePlayUI`（[GamePlayUI.cs](../BabelRush/GUI/GamePlayUI.cs)）；全部页面按钮信号均经 `DataBinding.Binder.BindEvent` 直接绑定到各自 VM 的命令方法。
-  - `GamePlayUI` 不再自行驱动 `_Process`，右上角返回按钮显隐与点击分别直接绑定 `GamePlayViewModel.CanReturnToMenu` 与 `ReturnToMenu()`。
+  - `project.godot` 设 `run/main_scene="res://Main.tscn"`。`Main` 仅持有 `CommonApp(new MainMenuAppState())`、`AppViewModel`、单向属性绑定 `_appViewModel.CurrentScreen → CurrentScreen` 与 `QuitRequested` 事件绑定，并在 `_Process(double delta)` 中统一驱动 `_appViewModel.Update(delta)`。
+  - `ScreenViews` 标注 `[DispatchContainer]`，声明 `TypeDispatch<IScreenViewModel, Node>` 将 `MainMenuViewModel`、`GameStartSelectionViewModel`、`GamePlayViewModel`、`GamePlaySettlementViewModel` 分别映射到 `MainMenuUI`（[MainMenuUI.cs](../BabelRush/GUI/Menu/MainMenuUI.cs)）、`CharacterSelectUI`（[CharacterSelectUI.cs](../BabelRush/GUI/Menu/CharacterSelectUI.cs)，子组件为 [CharacterOptionButtonUI.cs](../BabelRush/GUI/Menu/Components/CharacterOptionButtonUI.cs) 与 [CharacterDetailUI.cs](../BabelRush/GUI/Menu/Components/CharacterDetailUI.cs)）、`GamePlayUI`（[GamePlayUI.cs](../BabelRush/GUI/GamePlayUI.cs)）与 `GamePlaySettlementUI`（[GamePlaySettlementUI.cs](../BabelRush/GUI/Menu/GamePlaySettlementUI.cs)）；全部页面按钮信号均经 `DataBinding.Binder.BindEvent` 直接绑定到各自 VM 的命令方法。
+  - `GamePlayUI` 不再自行驱动 `_Process`，右上角 `AbandonButton` 点击直接绑定 `GamePlayViewModel.Abandon()`（绑定时显示、解绑时隐藏）。
   - `Main._ExitTree()` 严格按 **解除 `_binds` → `CurrentScreen = null`（触发旧视图 `RemoveChild`/`QueueFree` 与 `_ExitTree` 解绑）→ `_appViewModel.Dispose()` → `_app.Dispose()`** 顺序回收。
 - `PckDataLoader`（`[AutoContentsLoader("/assets.pck")]`）：因 Godot `ProjectSettings.LoadResourcePack` 不支持直接从内存流加载，会先将流写入 Godot 临时文件再挂载。
 - `I18nDataLoader`（`[AutoContentsLoader("/local")]`）：按 locale 子目录扫描 `translations/*.toml`（经 `TranslationLoader` 拍平后以 `<pack>:<key>` 注入 `TranslationServer`）与 `redirections/*.toml`（经 `L10nAssetRedirectionLoader` 写入 `AssetLoader` 重定向表）。
@@ -345,7 +355,7 @@ AppViewModel（不拥有 IApp）
 
 ### 5. 开发期测试场景
 
-- `BabelRush/Test/TestGamePlay.tscn`：依赖 `BabelRushSceneTree` 前置完成内容包加载与 `DispatchManager.Initialize()`；在 `_Ready()` 中创建含玩家与一个挂有演示 `ActionGraphBehaviorType` 的在场敌人的 `CommonGamePlay` 并绑定 `GamePlayUI`（无返回回调，`CanReturnToMenu` 为 `false`），提供按 `RegKey` 加牌与清空手牌测试按钮；在自身 `_Process` 中驱动 `_viewModel.Update(delta)`，并在 `_ExitTree()` 中先置空 `GamePlayUI.ViewModel` 再依次释放 VM 与 GamePlay。
+- `BabelRush/Test/TestGamePlay.tscn`：依赖 `BabelRushSceneTree` 前置完成内容包加载与 `DispatchManager.Initialize()`；在 `_Ready()` 中创建含玩家与一个挂有演示 `ActionGraphBehaviorType` 的在场敌人的 `CommonGamePlay` 并绑定 `GamePlayUI`，提供按 `RegKey` 加牌与清空手牌测试按钮；在自身 `_Process` 中驱动 `_viewModel.Update(delta)`，并在 `_ExitTree()` 中先置空 `GamePlayUI.ViewModel` 再依次释放 VM 与 GamePlay。
 - `BabelRush/Test/TestCard.tscn`：独立调参验证 `CardUI` 与 `CardActionUI` 的试验场。
 
 ---
@@ -360,8 +370,8 @@ AppViewModel（不拥有 IApp）
    `HandCardsUI` 拖过 `PlayThreshold` 松手 → `CardPlayRequested` → `CardDeckViewModel.TryPlayCard` → `CardDirector.TryPlayCard` 校验并扣除 AP → `PlayCard` 执行 `ConstantEntityActionTypes.Attack` → `Battle` 查最近对手 → `DamageManager.TryApplyTo` 按 `Block → Shield → HP` 扣减 → 牌移入 `DiscardPile`（触发 `HandCardsUI.RemoveAt` 与补牌检查）。
 4. **战斗进出**：
    敌人首次加入 `BattleSide.Enemy` → 落定列表与 `IsInBattle = true` → 发布 `BattleUnitJoinedEvent` → 发布 `BattleStartedEvent`。最后一个敌人离场或死亡移除时反向触发 `BattleUnitLeftEvent` → `BattleEndedEvent`。
-5. **页面切换与进退局**：
-   `MainMenuUI` / `CharacterSelectUI` / `GamePlayUI` 按钮点击 → 经 `BindingBridge` 调用各自 VM 命令 → 回调至 `AppViewModel` / `CommonApp`（`StartGamePlay` / `EndGamePlay`）→ `AppViewModel.CurrentScreen` 通知 → `Main` 移除旧视图并经 `ScreenViews.Dispatch` 挂载新视图 → `AppViewModel` 释放旧页面 VM → `CommonApp` 发布 `AppGamePlayEndedEvent` 并释放旧 `IGamePlay`。
+5. **页面切换与单局结束结算**：
+   `MainMenuUI` / `CharacterSelectUI` / `GamePlayUI` / `GamePlaySettlementUI` 按钮点击 → 经 `BindingBridge` 调用各自 VM 命令 → 驱动对应 `IAppState` 调用 `IApp.TransitionTo(...)`（单局结束则经 `RequestFinish` 在 `Update` 帧末触发 `IGamePlay.Finishing`，再由 `GamePlayAppState` 切向 `GamePlaySettlementAppState`）→ `AppViewModel.CurrentScreen` 经 `AppStateViewModels.Dispatch` 通知 `Main` 卸载旧视图并经 `ScreenViews.Dispatch` 挂载新视图 → `AppViewModel` 释放旧页面 VM → `CommonApp` 发布 `AppStateChangedEvent` 并释放旧状态（含旧 `IGamePlay`）。
 
 ---
 
