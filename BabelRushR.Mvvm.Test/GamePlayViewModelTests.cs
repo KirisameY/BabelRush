@@ -199,14 +199,63 @@ public class GamePlayViewModelTests
         Assert.Equal(0.75, result.ElapsedTime, 10);
     }
 
+    [Fact]
+    public void PlayerPosition_Reflects_PCEntity_And_Forwards_Updates()
+    {
+        var player = new TestEntity(maxHP: 10) { Position = 25.0 };
+        var gamePlay = CommonGamePlay.Create((ulong)Random.Shared.NextInt64(), player);
+        using var viewModel = new GamePlayViewModel(gamePlay);
+        var notified = NotificationRecorder.PropertyNames(viewModel);
+
+        Assert.Equal(25.0, viewModel.PlayerPosition, 10);
+
+        player.Position = 80.5;
+        Assert.Equal(80.5, viewModel.PlayerPosition, 10);
+        Assert.Contains(nameof(GamePlayViewModel.PlayerPosition), notified);
+    }
+
+    [Fact]
+    public void PlayerPosition_Forwards_Empty_And_Null_Property_Notifications()
+    {
+        var player = new TestEntity(maxHP: 10);
+        var gamePlay = CommonGamePlay.Create((ulong)Random.Shared.NextInt64(), player);
+        using var viewModel = new GamePlayViewModel(gamePlay);
+        var notified = NotificationRecorder.PropertyNames(viewModel);
+
+        RaisePropertyChanged(player, "");
+        RaisePropertyChanged(player, null);
+
+        Assert.Equal(2, notified.Count(static n => n == nameof(GamePlayViewModel.PlayerPosition)));
+    }
+
+    [Fact]
+    public void PlayerPosition_Stays_At_Last_Position_After_Death_And_Stops_Notifying_After_Dispose()
+    {
+        var player = new TestEntity(maxHP: 10) { Position = 42.0 };
+        var gamePlay = CommonGamePlay.Create((ulong)Random.Shared.NextInt64(), player);
+        var viewModel = new GamePlayViewModel(gamePlay);
+
+        player.Health.HP = 0;
+        gamePlay.Update(0.1);
+
+        Assert.DoesNotContain(player, gamePlay.Scene.Objects);
+        Assert.Equal(42.0, viewModel.PlayerPosition, 10);
+
+        var notified = NotificationRecorder.PropertyNames(viewModel);
+        viewModel.Dispose();
+        player.Position = 100.0;
+
+        Assert.Empty(notified);
+    }
+
     /// <summary>
     ///     <c>OnPropertyChanged</c> 是 protected，测试靠反射拿到它来伪造属性通知。
     /// </summary>
     private static readonly MethodInfo RaisePropertyChangedMethod =
         typeof(ObservableObject).GetMethod("OnPropertyChanged", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
-    private static void RaisePropertyChanged(IGamePlay gamePlay, string? propertyName) =>
-        RaisePropertyChangedMethod.Invoke(gamePlay, [propertyName]);
+    private static void RaisePropertyChanged(ObservableObject target, string? propertyName) =>
+        RaisePropertyChangedMethod.Invoke(target, [propertyName]);
 
     private static CommonGamePlay NewTestGamePlay(TestEntity pcEntity) =>
         CommonGamePlay.Create((ulong)Random.Shared.NextInt64(), pcEntity);
