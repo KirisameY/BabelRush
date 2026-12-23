@@ -2,6 +2,7 @@
 
 [ext_resource type="Script" uid="uid://b1u7lc6lqfm43" path="res://Test/TestGamePlay.cs" id="1_testgameplay"]
 [ext_resource type="PackedScene" uid="uid://dr8f6j4eowedt" path="res://GUI/GamePlayUI.tscn" id="2_gameplayui"]
+[ext_resource type="Texture2D" uid="uid://2qy2f20uqwy" path="res://icon.svg" id="3_vhuxq"]
 
 [node name="TestGamePlay" type="Node" unique_id=2042557803]
 script = ExtResource("1_testgameplay")
@@ -34,3 +35,11 @@ text = "添加卡牌"
 [node name="ClearHandButton" type="Button" parent="TestControls/Buttons" unique_id=964730839]
 layout_mode = 2
 text = "清空手牌"
+
+[node name="Parallax2D" type="Parallax2D" parent="." unique_id=1224452453]
+repeat_size = Vector2(1280, 0)
+
+[node name="Icon" type="Sprite2D" parent="Parallax2D" unique_id=1255234123]
+position = Vector2(534.5, 339)
+scale = Vector2(8.2890625, 1)
+texture = ExtResource("3_vhuxq")

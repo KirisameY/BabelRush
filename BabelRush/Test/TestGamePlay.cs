@@ -3,6 +3,7 @@ using System;
 using BabelRushR.Core.Battle;
 using BabelRushR.Core.Card.Operations;
 using BabelRushR.Core.Card.Types;
+using BabelRushR.Core.Entity;
 using BabelRushR.Core.Entity.Behaviors.ActionGraph;
 using BabelRushR.Core.Entity.Behaviors.Types;
 using BabelRushR.Core.Entity.Types;
@@ -43,9 +44,9 @@ public partial class TestGamePlay : Node
             ConstantEntityBehaviorTypes.PlayerAdvance).CreateEntity();
         _gamePlay = CommonGamePlay.Create((ulong)Random.Shared.NextInt64(), player);
 
-        _viewModel             = new GamePlayViewModel(_gamePlay);
-        _gamePlayUI            = GetNode<GamePlayUI>("GamePlayUI");
-        _gamePlayUI.ViewModel  = _viewModel;
+        _viewModel            = new GamePlayViewModel(_gamePlay);
+        _gamePlayUI           = GetNode<GamePlayUI>("GamePlayUI");
+        _gamePlayUI.ViewModel = _viewModel;
 
         AddCardButton.Pressed   += AddCard;
         ClearHandButton.Pressed += ClearHand;
@@ -65,11 +66,23 @@ public partial class TestGamePlay : Node
                 // ReSharper disable once RedundantArgumentDefaultValue
                 new(new HpBelowCondition(Ratio: 0.5), "heavy", InterruptTriggerMode.Once),
             ]);
-        var enemy = new RecordEntityType(RegKey.From("core", "demo_enemy"), 20, demoGraph).CreateEntity();
-        enemy.Position = 600;
-        _gamePlay.Scene.AddObject(enemy);
-        var encounter = new EnemyEncounterTriggerObject([enemy], range: 200.0) { Position = enemy.Position };
-        _gamePlay.Scene.AddObject(encounter);
+
+        {
+            var enemyType = new RecordEntityType(RegKey.From("core", "demo_enemy"), 20, demoGraph);
+
+            var enemyGroup = new EnemyGroupExpression([new(new RecordTypedEntityExpression(enemyType), 0)]);
+            var groupObjs = enemyGroup.CreateObjects();
+            var pos = 1200;
+            foreach (var (obj, offset) in groupObjs)
+            {
+                obj.Position = pos + offset;
+                _gamePlay.Scene.AddObject(obj);
+            }
+        }
+        // enemy.Position = 600;
+        // _gamePlay.Scene.AddObject(enemy);
+        // var encounter = new EnemyEncounterTriggerObject([enemy], range: 200.0) { Position = enemy.Position };
+        // _gamePlay.Scene.AddObject(encounter);
     }
 
     public override void _Process(double delta) => _viewModel?.Update(delta);

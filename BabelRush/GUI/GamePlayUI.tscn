@@ -24,7 +24,7 @@ offset_right = 336.0
 offset_bottom = 72.0
 text = "Delta: 0.000"
 
-[node name="AbandonButton" type="Button" parent="HUD"]
+[node name="AbandonButton" type="Button" parent="HUD" unique_id=763055522]
 visible = false
 anchors_preset = 1
 anchor_left = 1.0
@@ -41,4 +41,5 @@ text = "core:ui.gameplay.abandon"
 [node name="Scene" type="Node2D" parent="." unique_id=1537654679]
 script = ExtResource("2_sceneui")
 
-[node name="Camera" parent="." instance=ExtResource("4_scenecamera")]
+[node name="Camera" parent="." unique_id=1031716273 instance=ExtResource("4_scenecamera")]
+FollowOffset = Vector2(256, 0)

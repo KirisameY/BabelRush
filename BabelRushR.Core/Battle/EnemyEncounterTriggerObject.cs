@@ -14,8 +14,8 @@ public sealed class EnemyEncounterTriggerObject(
     ImmutableArray<RegKey> lootTableIds = default
 ) : PlayerTriggerObject(range)
 {
-    public const double DefaultRange = 5.0;
-    public const double DefaultOffset = 0.0;
+    public const double DefaultRange = 48.0;
+    public const double DefaultOffset = -480.0;
 
     private bool _shouldBeRemoved;
 

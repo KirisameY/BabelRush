@@ -7,7 +7,7 @@ namespace BabelRushR.Core.Entity;
 public record EntityPlacement(IEntity Entity, double Offset) : SceneObjectPlacement(Entity, Offset);
 
 [TomlPolymorphic(TypeDiscriminatorPropertyName = "type")]
-[TomlDerivedType(typeof(EntityTypeExpression), "entity")]
+[TomlDerivedType(typeof(TypedEntityExpression), "entity")]
 public interface IEntityExpression : ISceneObjectExpression
 {
     IEnumerable<EntityPlacement> CreateEntities();

@@ -13,13 +13,13 @@ namespace BabelRushR.Core.GamePlay;
 
 public sealed class PlayerMovement(double initialSpeed = PlayerMovement.DefaultSpeed) : ObservableObject
 {
-    public const double DefaultSpeed = 120.0;
+    public const double DefaultSpeed = 240.0;
 
-    private readonly double _initialSpeed = initialSpeed; // 避免 CS9124
+    // 避免 CS9124
     private readonly HashSet<BlockHandle> _activeBlocks = [];
 
     public IModifierEditableNumeric<double, CommonNumericModifyOrder> Speed =>
-        field ??= INumeric.CreateReadonly<double, CommonNumericModifyOrder>(_initialSpeed)
+        field ??= INumeric.CreateReadonly<double, CommonNumericModifyOrder>(initialSpeed)
                           .WithModifier(new CommonLimitModifier(min: 0))
                           .WithUpdateHandler(PropertyChangedHandler());
 
