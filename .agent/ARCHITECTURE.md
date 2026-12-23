@@ -320,11 +320,11 @@ AppViewModel（不拥有 IApp）
 
 ### 2. 多态场景视图（`SceneUI` & `SceneObjectViews`）
 
-`SceneUI` 绑定 `SceneViewModel.Objects`，收到新增项后通过 `SceneObjectViews.Dispatch.TryCreate(vm, out var view)` 创建继承自 `SceneObjectUI` 的节点：
+`SceneUI`（[SceneUI.cs](../BabelRush/GUI/SceneUI.cs)）是单纯的场景物件容器，位于世界原点 `(0, 0)`，仅绑定 `SceneViewModel.Objects`，收到新增项后通过 `SceneObjectViews.Dispatch.TryCreate(vm, out var view)` 创建继承自 `SceneObjectUI` 的节点：
 - `EntityViewModel` → `EntityUI`（绑定 `HealthBar.ViewModel`、`PendingActionUI.ViewModel` 与 `PositionX`）；
 - `PlainSceneObjectViewModel` → `null`（无视觉表现的纯逻辑物件不创建子节点）。
 
-`SceneUI` 节点下挂载 `Camera`（`Camera2D`，启用位置平滑），`GamePlayUI` 将 `GamePlayViewModel.PlayerPosition` 单向绑定至 `SceneUI.CameraTargetX`（默认偏移 `CameraOffset = Vector2(200, 0)`）。首次绑定或切场景 `Rebind()` 时调用 `ResetSmoothing()` 瞬移对齐（`Unbind()` 仅重置 `_cameraSnapped` 而保留目标坐标，确保切场景不从原位置滑入；卸载 `ViewModel = null` 或 `_ExitTree()` 时清除目标状态）。
+`GamePlayUI` 直接挂载独立的 `SceneCamera` 场景（[SceneCamera.tscn](../BabelRush/GUI/SceneCamera.tscn) / [SceneCamera.cs](../BabelRush/GUI/SceneCamera.cs)，继承 `Camera2D`，启用位置平滑），并将 `GamePlayViewModel.PlayerPosition` 单向绑定至 `Camera.TargetX`。`SceneCamera` 暴露导出的 `FollowOffset`（默认 `Vector2(200, 0)`，避免遮蔽 `Camera2D.Offset`）、`TargetX` 与 `ResetSnap()`，设置 `TargetX` 或修改 `FollowOffset` 时自动叠加偏移更新节点 `Position`；`GamePlayUI` 在 `Rebind()` / `Unbind()` 时调用 `ResetSnap()`，确保首次绑定或重绑后瞬移对齐而不从原位置滑入。
 
 `EntityPendingActionUI` 挂载在 `EntityUI` 头顶，在 `ViewModel == null` 时自动隐藏；有值时绑定 `Progress`（`ProgressBar` 已预设 `[0, 1]`）、`Remaining` 与 `Action.Value` / `TypeID`。
 

@@ -26,45 +26,7 @@ public partial class SceneUI : Node2D, ISimpleCollectionObserver<SceneObjectView
 
     public override void _EnterTree() => Rebind();
 
-    public override void _ExitTree()
-    {
-        Unbind();
-        _hasCameraTarget = false;
-    }
-
-    #endregion
-
-
-    #region Camera
-
-    private Camera2D Camera => field ??= GetNode<Camera2D>("Camera");
-
-    [Export]
-    public Vector2 CameraOffset { get; set; } = new(200f, 0f);
-
-    private double _cameraTargetX;
-    private bool _hasCameraTarget;
-    private bool _cameraSnapped;
-
-    public double CameraTargetX
-    {
-        get => _cameraTargetX;
-        set
-        {
-            _cameraTargetX   = value;
-            _hasCameraTarget = true;
-            UpdateCameraPosition();
-        }
-    }
-
-    private void UpdateCameraPosition()
-    {
-        if (!IsInsideTree()) return;
-        Camera.Position = new Vector2((float)_cameraTargetX, 0f) + CameraOffset;
-        if (_cameraSnapped) return;
-        Camera.ResetSmoothing();
-        _cameraSnapped = true;
-    }
+    public override void _ExitTree() => Unbind();
 
     #endregion
 
@@ -81,11 +43,6 @@ public partial class SceneUI : Node2D, ISimpleCollectionObserver<SceneObjectView
         {
             if (field == value) return;
             field = value;
-            if (value is null)
-            {
-                _hasCameraTarget = false;
-                _cameraSnapped   = false;
-            }
             if (IsInsideTree()) Rebind();
             else Unbind();
         }
@@ -104,14 +61,10 @@ public partial class SceneUI : Node2D, ISimpleCollectionObserver<SceneObjectView
                 this, ui => ui, TypeA.Of<SceneObjectViewModel>()
             )
         );
-
-        // 切场景时保留已有目标坐标并立刻瞬移对齐，避免从原场景位置平滑滑入。
-        if (_hasCameraTarget) UpdateCameraPosition();
     }
 
     private void Unbind()
     {
-        _cameraSnapped = false;
         _binds.ForEach(b => b.Dispose());
         _binds.Clear();
     }

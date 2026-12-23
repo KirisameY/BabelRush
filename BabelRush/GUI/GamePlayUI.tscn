@@ -3,6 +3,7 @@
 [ext_resource type="Script" uid="uid://bky7uduf0wrvo" path="res://GUI/GamePlayUI.cs" id="1_gameplayui"]
 [ext_resource type="Script" uid="uid://bnvi1n1vg65yu" path="res://GUI/SceneUI.cs" id="2_sceneui"]
 [ext_resource type="PackedScene" uid="uid://c5wlawy7ldtue" path="res://GUI/Hand/HandCardsUI.tscn" id="3_handcards"]
+[ext_resource type="PackedScene" path="res://GUI/SceneCamera.tscn" id="4_scenecamera"]
 
 [node name="GamePlayUI" type="Node" unique_id=379892510]
 script = ExtResource("1_gameplayui")
@@ -38,9 +39,6 @@ text = "core:ui.gameplay.abandon"
 [node name="HandCardsUI" parent="HUD" unique_id=65172584 instance=ExtResource("3_handcards")]
 
 [node name="Scene" type="Node2D" parent="." unique_id=1537654679]
-position = Vector2(640, 360)
 script = ExtResource("2_sceneui")
 
-[node name="Camera" type="Camera2D" parent="Scene"]
-position_smoothing_enabled = true
-position_smoothing_speed = 8.0
+[node name="Camera" parent="." instance=ExtResource("4_scenecamera")]

@@ -59,7 +59,7 @@ BabelRushRecast/
 │   ├── Assets/                     # 内容包资产与本地化加载器（Pck / I18n / Translation / Redirect）
 │   ├── Binding/                    # 全局 DataBinding.Binder、Container 目标解析器与集合转换绑定扩展
 │   ├── Bootstrap/                  # 自定义主循环 BabelRushSceneTree 与内容包路径配置 ContentsInfo
-│   ├── GUI/                        # 场景节点脚本 + .tscn（Bootstrap / Menu / ScreenViews / GamePlayUI / SceneUI / EntityUI / CardUI / HandCardsUI）
+│   ├── GUI/                        # 场景节点脚本 + .tscn（Bootstrap / Menu / ScreenViews / GamePlayUI / SceneUI / SceneCamera / EntityUI / CardUI / HandCardsUI）
 │   └── Test/                       # 开发期测试场景与脚本（Release / ExportRelease 导出时被排除）
 ├── BabelRushR.Core.Test/           # Core 单元测试（xunit.v3 4.0.2）
 └── BabelRushR.Mvvm.Test/           # Mvvm 单元测试（xunit.v3 4.0.2）

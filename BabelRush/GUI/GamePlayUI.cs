@@ -29,6 +29,7 @@ public partial class GamePlayUI : Node
     #region Nodes
 
     private SceneUI SceneUI => field ??= GetNode<SceneUI>("Scene");
+    private SceneCamera Camera => field ??= GetNode<SceneCamera>("Camera");
     private HandCardsUI HandCardsUI => field ??= GetNode<HandCardsUI>("HUD/HandCardsUI");
     private Label TimeLabel => field ??= GetNode<Label>("HUD/TimeLabel");
     private Label DeltaTimeLabel => field ??= GetNode<Label>("HUD/DeltaTimeLabel");
@@ -64,6 +65,7 @@ public partial class GamePlayUI : Node
         }
 
         AbandonButton.Visible = true;
+        Camera.ResetSnap();
         _binds.AddRange(
             DataBinding.Binder.BindEvent(
                 AbandonButton, nameof(Button.Pressed), viewModel, vm => (Action)vm.Abandon
@@ -79,7 +81,7 @@ public partial class GamePlayUI : Node
                 viewModel, vm => vm.Scene, this, ui => ui.SceneUI.ViewModel!
             ),
             DataBinding.Binder.BindPropertyOneWay(
-                viewModel, vm => vm.PlayerPosition, this, ui => ui.SceneUI.CameraTargetX
+                viewModel, vm => vm.PlayerPosition, Camera, camera => camera.TargetX
             ),
             // 玩家状态整局不变，但手牌集合会持续增删；HandCardsUI 自己再对 Cards 做集合绑定。
             DataBinding.Binder.BindPropertyOneWay(
@@ -92,6 +94,7 @@ public partial class GamePlayUI : Node
     {
         _binds.ForEach(b => b.Dispose());
         _binds.Clear();
+        GetNodeOrNull<SceneCamera>("Camera")?.ResetSnap();
     }
 
     #endregion
