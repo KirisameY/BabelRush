@@ -324,6 +324,8 @@ AppViewModel（不拥有 IApp）
 - `EntityViewModel` → `EntityUI`（绑定 `HealthBar.ViewModel`、`PendingActionUI.ViewModel` 与 `PositionX`）；
 - `PlainSceneObjectViewModel` → `null`（无视觉表现的纯逻辑物件不创建子节点）。
 
+`SceneUI` 节点下挂载 `Camera`（`Camera2D`，启用位置平滑），`GamePlayUI` 将 `GamePlayViewModel.PlayerPosition` 单向绑定至 `SceneUI.CameraTargetX`（默认偏移 `CameraOffset = Vector2(200, 0)`）。首次绑定或切场景 `Rebind()` 时调用 `ResetSmoothing()` 瞬移对齐（`Unbind()` 仅重置 `_cameraSnapped` 而保留目标坐标，确保切场景不从原位置滑入；卸载 `ViewModel = null` 或 `_ExitTree()` 时清除目标状态）。
+
 `EntityPendingActionUI` 挂载在 `EntityUI` 头顶，在 `ViewModel == null` 时自动隐藏；有值时绑定 `Progress`（`ProgressBar` 已预设 `[0, 1]`）、`Remaining` 与 `Action.Value` / `TypeID`。
 
 注意 `HealthBar.cs` 中的绑定顺序：**必须先绑定 `MaxHP` 再绑定 `HP`**，因为 Godot `Range` 节点改 `MaxValue` 时不会重新推一次 `Value`，而设 `Value` 时会被当前 `MaxValue` 钳制。
@@ -357,7 +359,7 @@ AppViewModel（不拥有 IApp）
 
 ### 5. 开发期测试场景
 
-- `BabelRush/Test/TestGamePlay.tscn`：依赖 `BabelRushSceneTree` 前置完成内容包加载与 `DispatchManager.Initialize()`；在 `_Ready()` 中创建含玩家与一个挂有演示 `ActionGraphBehaviorType` 的在场敌人的 `CommonGamePlay` 并绑定 `GamePlayUI`，提供按 `RegKey` 加牌与清空手牌测试按钮；在自身 `_Process` 中驱动 `_viewModel.Update(delta)`，并在 `_ExitTree()` 中先置空 `GamePlayUI.ViewModel` 再依次释放 VM 与 GamePlay。
+- `BabelRush/Test/TestGamePlay.tscn`：依赖 `BabelRushSceneTree` 前置完成内容包加载与 `DispatchManager.Initialize()`；在 `_Ready()` 中创建挂载 `ConstantEntityBehaviorTypes.PlayerAdvance` 的玩家实体、前方 `600` 处的演示 `ActionGraphBehaviorType` 敌人及 `EnemyEncounterTriggerObject`（`range: 200.0`）并绑定 `GamePlayUI`（展示「前进 + 镜头跟随 → 遇敌停步 → 击杀续行」），提供按 `RegKey` 加牌与清空手牌测试按钮；在自身 `_Process` 中驱动 `_viewModel.Update(delta)`，并在 `_ExitTree()` 中先置空 `GamePlayUI.ViewModel` 再依次释放 VM 与 GamePlay。
 - `BabelRush/Test/TestCard.tscn`：独立调参验证 `CardUI` 与 `CardActionUI` 的试验场。
 
 ---

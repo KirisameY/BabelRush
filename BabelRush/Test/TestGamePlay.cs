@@ -4,6 +4,7 @@ using BabelRushR.Core.Battle;
 using BabelRushR.Core.Card.Operations;
 using BabelRushR.Core.Card.Types;
 using BabelRushR.Core.Entity.Behaviors.ActionGraph;
+using BabelRushR.Core.Entity.Behaviors.Types;
 using BabelRushR.Core.Entity.Types;
 using BabelRushR.Core.EntityAction;
 using BabelRushR.Core.EntityAction.Types;
@@ -36,7 +37,11 @@ public partial class TestGamePlay : Node
 
     public override void _Ready()
     {
-        _gamePlay = CommonGamePlay.Create((ulong)Random.Shared.NextInt64(), new TestEntity(maxHP: 30));
+        var player = new RecordEntityType(
+            RegKey.From("core", "test_player"),
+            30,
+            ConstantEntityBehaviorTypes.PlayerAdvance).CreateEntity();
+        _gamePlay = CommonGamePlay.Create((ulong)Random.Shared.NextInt64(), player);
 
         _viewModel             = new GamePlayViewModel(_gamePlay);
         _gamePlayUI            = GetNode<GamePlayUI>("GamePlayUI");
@@ -61,9 +66,10 @@ public partial class TestGamePlay : Node
                 new(new HpBelowCondition(Ratio: 0.5), "heavy", InterruptTriggerMode.Once),
             ]);
         var enemy = new RecordEntityType(RegKey.From("core", "demo_enemy"), 20, demoGraph).CreateEntity();
-        enemy.Position = 200;
+        enemy.Position = 600;
         _gamePlay.Scene.AddObject(enemy);
-        _gamePlay.Battle.TryJoinBattle(enemy, BattleSide.Enemy);
+        var encounter = new EnemyEncounterTriggerObject([enemy], range: 200.0) { Position = enemy.Position };
+        _gamePlay.Scene.AddObject(encounter);
     }
 
     public override void _Process(double delta) => _viewModel?.Update(delta);

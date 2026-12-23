@@ -40,3 +40,7 @@ text = "core:ui.gameplay.abandon"
 [node name="Scene" type="Node2D" parent="." unique_id=1537654679]
 position = Vector2(640, 360)
 script = ExtResource("2_sceneui")
+
+[node name="Camera" type="Camera2D" parent="Scene"]
+position_smoothing_enabled = true
+position_smoothing_speed = 8.0

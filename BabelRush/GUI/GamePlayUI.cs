@@ -78,6 +78,9 @@ public partial class GamePlayUI : Node
             DataBinding.Binder.BindPropertyOneWay(
                 viewModel, vm => vm.Scene, this, ui => ui.SceneUI.ViewModel!
             ),
+            DataBinding.Binder.BindPropertyOneWay(
+                viewModel, vm => vm.PlayerPosition, this, ui => ui.SceneUI.CameraTargetX
+            ),
             // 玩家状态整局不变，但手牌集合会持续增删；HandCardsUI 自己再对 Cards 做集合绑定。
             DataBinding.Binder.BindPropertyOneWay(
                 viewModel, vm => vm.CardDeck, this, ui => ui.HandCardsUI.ViewModel!
