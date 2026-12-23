@@ -18,13 +18,19 @@ public class CommonGamePlay : ObservableObject, IGamePlay
 
     private CommonGamePlay() { }
 
-    public static CommonGamePlay Create(ulong seed, IEntity pcEntity, ILevelDefinition? level = null, int maxAP = 6, double apRegeneration = 1.0)
+    public static CommonGamePlay Create(
+        ulong seed,
+        IEntity pcEntity,
+        ILevelDefinition? level = null,
+        int maxAP = 6,
+        double apRegeneration = 1.0,
+        double moveSpeed = PlayerMovement.DefaultSpeed)
     {
         var gamePlay = new CommonGamePlay
         {
             Randoms     = new GameRandoms(seed),
             Scene       = new CommonScene(),
-            PlayerState = new CommonPlayerState(pcEntity, maxAP, apRegeneration),
+            PlayerState = new CommonPlayerState(pcEntity, maxAP, apRegeneration, moveSpeed),
         };
 
         GamePlayAttachedLogicManager.RegisterDiscovered(gamePlay);

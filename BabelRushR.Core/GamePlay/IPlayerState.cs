@@ -27,6 +27,7 @@ public interface IPlayerState : INotifyPropertyChanged, IUpdatable
     /// <summary>每秒回复的费用点数。</summary>
     IModifierEditableNumeric<double, CommonNumericModifyOrder> APRegeneration { get; }
 
+    [Immutable] PlayerMovement Movement { get; }
 
     protected internal void Initialize(IGamePlay gamePlay);
 }

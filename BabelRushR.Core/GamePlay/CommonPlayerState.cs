@@ -11,9 +11,11 @@ namespace BabelRushR.Core.GamePlay;
 public class CommonPlayerState(
     IEntity pcEntity,
     int maxAP = 6,
-    double apRegeneration = 1.0)
+    double apRegeneration = 1.0,
+    double moveSpeed = PlayerMovement.DefaultSpeed)
     : ObservableObject, IPlayerState
 {
+    private readonly double _moveSpeed = moveSpeed; // 避免 CS9124
     internal void Initialize(IGamePlay gamePlay) => GamePlay = gamePlay;
     void IPlayerState.Initialize(IGamePlay gamePlay) => Initialize(gamePlay);
 
@@ -56,6 +58,8 @@ public class CommonPlayerState(
         field ??= INumeric.CreateReadonly<double, CommonNumericModifyOrder>(apRegeneration)
                           .WithModifier(new CommonLimitModifier(min: 0))
                           .WithUpdateHandler(PropertyChangedHandler());
+
+    public PlayerMovement Movement => field ??= new PlayerMovement(_moveSpeed);
 
     public void Update(double delta)
     {
