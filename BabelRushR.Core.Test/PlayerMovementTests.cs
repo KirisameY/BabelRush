@@ -4,6 +4,7 @@ using BabelRushR.Core.Card.Types;
 using BabelRushR.Core.Entity.Behaviors.Types;
 using BabelRushR.Core.Entity.Types;
 using BabelRushR.Core.GamePlay;
+using BabelRushR.Core.GamePlay.Overlays;
 using BabelRushR.Core.Loot;
 using BabelRushR.Core.Numeric;
 using BabelRushR.Core.Scenery;
@@ -236,20 +237,22 @@ public class PlayerMovementTests
         game.Update(0.5);
         Assert.False(game.Battle.IsInBattle);
         Assert.True(game.BattleSettlement.IsActive);
+        Assert.Same(game.BattleSettlement, game.Overlays.CurrentOverlay);
         Assert.True(game.PlayerState.Movement.IsBlocked);
-        Assert.Equal([BattleSettlementMovementBlockLogic.BlockReason], game.PlayerState.Movement.ActiveBlocks.Select(static h => h.Reason));
+        Assert.Equal([BattleSettlement.MovementBlockReason], game.PlayerState.Movement.ActiveBlocks.Select(static h => h.Reason));
 
         // 结算期间保持停止，不会偷走一帧移动。
         game.Update(1.0);
         Assert.Equal(100.0, pc.Position, 6);
 
-        // 重复发布 BattleSettlementStartedEvent 不应泄漏阻挡计数。
-        game.EventBus.Publish(new BattleSettlementStartedEvent([]));
+        // 重复发布 GamePlayOverlayOpenedEvent 不应泄漏阻挡计数。
+        game.EventBus.Publish(new GamePlayOverlayOpenedEvent(game.BattleSettlement));
         Assert.Equal(1, game.PlayerState.Movement.BlockCount);
 
-        // 完成结算后解除阻挡并恢复前进。
+        // 完成结算后关闭叠加层、解除阻挡并恢复前进。
         game.BattleSettlement.Complete();
         Assert.False(game.BattleSettlement.IsActive);
+        Assert.Null(game.Overlays.CurrentOverlay);
         Assert.False(game.PlayerState.Movement.IsBlocked);
 
         game.Update(0.5);
@@ -257,12 +260,13 @@ public class PlayerMovementTests
     }
 
     [Fact]
-    public void GamePlay_Dispose_Releases_Battle_And_Settlement_Blocks_And_Stays_Inert()
+    public void GamePlay_Dispose_Releases_Battle_And_Overlay_Blocks_And_Stays_Inert()
     {
         var game = NewAdvanceGame();
+        var overlay = new BlockingOverlay(RegKey.From("test", "overlay_block"));
 
         game.EventBus.Publish(new BattleStartedEvent());
-        game.EventBus.Publish(new BattleSettlementStartedEvent([]));
+        game.Overlays.TryOpen(overlay);
         Assert.Equal(2, game.PlayerState.Movement.BlockCount);
         Assert.True(game.PlayerState.Movement.IsBlocked);
 
@@ -272,8 +276,13 @@ public class PlayerMovementTests
         Assert.False(game.PlayerState.Movement.IsBlocked);
 
         game.EventBus.Publish(new BattleStartedEvent());
-        game.EventBus.Publish(new BattleSettlementStartedEvent([]));
+        game.EventBus.Publish(new GamePlayOverlayOpenedEvent(overlay));
         Assert.Equal(0, game.PlayerState.Movement.BlockCount);
         Assert.False(game.PlayerState.Movement.IsBlocked);
+    }
+
+    private sealed class BlockingOverlay(RegKey reason) : IGamePlayOverlay
+    {
+        public RegKey? MovementBlockReason => reason;
     }
 }

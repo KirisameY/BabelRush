@@ -33,7 +33,7 @@
 ┌──────────────────────────────────▼───────────────────────────────────┐
 │  BabelRushR.Core                                                     │
 │  主干：App ─ GamePlay ─ Scene ─ Level ─ PlayerState                  │
-│  弱表扩展：Battle / BattleSettlement / CardDirector / DamageManager   │
+│  弱表扩展：Overlays / Battle / BattleSettlement / CardDirector / DmgMgr │
 │  领域对象：Entity(Health/Damage) / Card / EntityAction / Numeric     │
 │  内容与数据：Contents / Data / Serializing / AttributedTypeScanner   │
 └──────────────────────────────────────────────────────────────────────┘
@@ -49,8 +49,8 @@
 | --- | --- | --- |
 | `App` | 通用应用状态宿主与各具体页面状态 | `IApp` / `CommonApp`、`IAppState`、`AppEvent` / `AppStateChangedEvent`、`MainMenuAppState`、`GameStartSelectionAppState`、`GamePlayAppState`、`GamePlaySettlementAppState` |
 | `Common` | 基础设施、扫描器、日志、序列化 | `ObservableObject`、`IUpdatable`、`AttributedTypeScanner`、`Logging`、`SerializingOptions` |
-| `GamePlay` | 一局游戏的根、玩家状态、移动控制、开局信息、单局结束、随机器、附加逻辑 | `IGamePlay` / `CommonGamePlay`、`GamePlayOutcome` / `GamePlayResult`、`PlayerDefeatLogic`、`IPlayerState` / `CommonPlayerState`、`PlayerMovement`、`GameStartInfo` / `GameStartInfos`、`GameRandoms`、`GamePlayAttachedLogicManager` |
-| `Battle` | 战斗状态、双方阵营、遇敌触发、战斗/结算移动阻挡与战斗结算 | `Battle`、`BattleAttachment`、`BattleSide`、`BattleEndReason`、`BattleEvent` 分支、`BattleSettlement`、`BattleMovementBlockLogic`、`BattleSettlementMovementBlockLogic`、`EnemyEncounterTriggerObject`、`EnemyGroupExpression` |
+| `GamePlay` / `GamePlay.Overlays` | 一局游戏的根、玩家状态、移动控制、局内叠加层、开局信息、单局结束、随机器、附加逻辑 | `IGamePlay` / `CommonGamePlay`、`IGamePlayOverlay`、`GamePlayOverlayManager` / `GamePlayOverlayAttachment`、`GamePlayOverlayMovementBlockLogic`、`GamePlayOutcome` / `GamePlayResult`、`PlayerDefeatLogic`、`IPlayerState` / `CommonPlayerState`、`PlayerMovement`、`GameStartInfo` / `GameStartInfos`、`GameRandoms`、`GamePlayAttachedLogicManager` |
+| `Battle` | 战斗状态、双方阵营、遇敌触发、战斗移动阻挡与战斗结算 | `Battle`、`BattleAttachment`、`BattleSide`、`BattleEndReason`、`BattleEvent` 分支、`BattleSettlement`、`BattleMovementBlockLogic`、`EnemyEncounterTriggerObject`、`EnemyGroupExpression` |
 | `Loot` | 掉落表与奖励定义 | `ILootTable` / `LootTable`、`CardChoiceLootTable`、`CompositeLootTable`、`IReward` / `CardChoiceReward` |
 | `Scenery` / `Scenery.Objects` | 场景与多态场景物件 | `IScene` / `CommonScene`、`ISceneObject` / `SceneObjectBase`、`PlayerTriggerObject`、`ISceneObjectExpression`、`SceneObjectPlacement` |
 | `Level` | 不可变关卡图、房间与关卡定义 | `ILevel` / `CommonLevel`、`LevelMap`、`LevelNode`、`LevelMapBuilder`、`IRoomDefinition`、`ILevelDefinition` |
@@ -99,7 +99,8 @@ RaisePendingFinish()          ← 若有待处理的 RequestFinish，在当帧�
   4. 将 `pcEntity` 加入 `Scene`，并加入 `BattleSide.Ally`；
   5. 若经 `GameStartInfo` 开局，按配置顺序将 `StartingDeck` 逐张加入 `CardPile.Draw`（不洗牌）。
 - **Scene / Level 依附与骨架耦合语义**：`CommonGamePlay` 持有显式 `_level` 后备字段（避免钩子触发惰性建关）。`Scene` setter 先调用 `_level?.NotifyBeforeSceneReplaced(old)`，再 `old?.Unattach()`、`value.Attach(this)`、发出属性变更通知，随后发布 `GamePlaySceneReplacedEvent`，最后调用 `_level?.NotifyAfterSceneReplaced(value)`。`CommonScene.AddObject` 先发布 `SceneObjectAddedToSceneEvent`，再调用 `gamePlay.Level.NotifySceneObjectAdded(obj)` 触发进房，保证全程无事件嵌套。`Attach` / `Unattach` / `Initialize` 及 `ILevel.Notify*` 均为 `protected internal`。
-- **弱表扩展子系统**：状态仅与某局 `IGamePlay` 绑定、无需多态替换的子系统（`Battle`、`BattleSettlement`、`CardDirector`、`DamageManager`）不再挂在接口属性上，而是用 `ConditionalWeakTable<IGamePlay, T>` 包装成 C# 14 `extension(IGamePlay)` 属性，按需懒创建。
+- **弱表扩展子系统**：状态仅与某局 `IGamePlay` 绑定、无需多态替换的子系统（`Overlays`、`Battle`、`BattleSettlement`、`CardDirector`、`DamageManager`）不再挂在接口属性上，而是用 `ConditionalWeakTable<IGamePlay, T>` 包装成 C# 14 `extension(IGamePlay)` 属性，按需懒创建。
+- **局内叠加层（`gamePlay.Overlays`）**（[GamePlayOverlayManager.cs](../BabelRushR.Core/GamePlay/Overlays/GamePlayOverlayManager.cs)、[IGamePlayOverlay.cs](../BabelRushR.Core/GamePlay/Overlays/IGamePlayOverlay.cs)）：以栈维护活跃 `IGamePlayOverlay`（`Stack`、`CurrentOverlay`、`HasOverlay`、`TryOpen`、`TryClose`），打开时先压栈再调 `OnOpened`、通知并发布 `GamePlayOverlayOpenedEvent`；关闭时先调 `OnClosed`、重查索引移出、按需通知并发布 `GamePlayOverlayClosedEvent`；局 `Disposing` 时从栈顶逆序调用 `OnClosed` 并清空。
 - **`GameRandoms`**：按 `RegKey` scope 懒创建/重置 `XorShiftStarGenerator`（[GameRandoms.cs](../BabelRushR.Core/GamePlay/GameRandoms.cs)）。作用域种子使用大端序 `seed` + UTF-16 `scope.FullName` 经 `XxHash64` 哈希得出，保证跨进程确定性（不使用 `HashCode.Combine`）。
 - **附加逻辑自动注册（`[GamePlayAttachedLogic]`）**：
   - 类型必须同时标注 `[GamePlayAttachedLogic]` 并实现 `IGamePlayAttachedLogic`（`static abstract IDisposable? Register(IGamePlay)`）。仅实现接口不标特性会被忽略；标了特性但不符合具体类/非开放泛型/实现接口约束会直接抛 `InvalidOperationException`。
@@ -116,6 +117,9 @@ KirisameY.EventBus.BaseEvent
  │     └── AppStateChangedEvent(IAppState? OldState, IAppState? NewState)
  └── GamePlayEvent
        ├── GamePlaySceneReplacedEvent(OldScene, NewScene)
+       ├── GamePlayOverlayEvent(IGamePlayOverlay Overlay)
+       │     ├── GamePlayOverlayOpenedEvent
+       │     └── GamePlayOverlayClosedEvent
        ├── PlayerStateEvent
        │     └── PlayerAPChangedEvent(OldAP, NewAP)
        ├── SceneObjectEvent(ISceneObject Object)
@@ -184,7 +188,7 @@ KirisameY.EventBus.BaseEvent
   - 实体模板：`IEntityType` / `RecordEntityType` / `DelayedRecordEntityType` / `EntityType.Registry`（注册路径 `/entities`，根键 `"entity"`，fallback 为 `PlaceHolderEntityType`）；`IEntityType` 默认多态派生类型为 `DelayedRecordEntityType`，其 `Behaviors` 标注 `[TomlSingleOrArray]`（支持单字符串或数组，省略时为空列表），在 `CreateEntity()` 时通过 `EntityBehaviorType.Registry` 解析为 `RecordEntityType`。
   - 实体行为：`IEntityBehavior`（`Update(IEntity entity, double delta)`）与模板 `IEntityBehaviorType`（`[TomlPolymorphic]` + `CreateBehavior()`），注册表 `EntityBehaviorType.Registry`（注册路径 `/behaviors`，根键 `"behavior"`，含 `ConstantEntityBehaviorTypes` 代码注册与 `PlaceHolderEntityBehaviorType` 回退）。附带占位实现 `PlaceHolderEntityBehavior`、委托实现 `DelegateEntityBehavior` / `DelegateEntityBehaviorType` 与内置玩家前进常驻行为 `ConstantEntityBehaviorTypes.PlayerAdvance`（`core:player_advance`，仅在存活、`PCEntity`、`!Movement.IsBlocked` 且 `Movement.Speed.Value > 0` 时沿正方向推进）。
   - **玩家移动与阻挡凭据（`IPlayerState.Movement` / `PlayerMovement`）**（[PlayerMovement.cs](../BabelRushR.Core/GamePlay/PlayerMovement.cs)）：持有可修饰速度 `Speed`（下限 0，默认 `DefaultSpeed = 120.0`）与活跃阻挡集合 `ActiveBlocks`；调用 `Block(RegKey reason)` 返回标注 `[MustDisposeResource]` 的引用类型 `BlockHandle`（`Interlocked.Exchange` 保证重复 `Dispose()` 幂等且释放后断开引用），`IsBlocked` 仅在 `0 ↔ 1` 翻转时发通知、`BlockCount` 在每次增减时通知。
-  - **战斗与结算移动阻挡**：`BattleMovementBlockLogic`（`core:battle`，[BattleMovementBlockLogic.cs](../BabelRushR.Core/Battle/BattleMovementBlockLogic.cs)）与 `BattleSettlementMovementBlockLogic`（`core:battle_settlement`，[BattleSettlementMovementBlockLogic.cs](../BabelRushR.Core/Battle/BattleSettlementMovementBlockLogic.cs)）均以 `[GamePlayAttachedLogic]` 注册，仅订阅 `EventBus` 事件而不触碰弱表属性以保持懒创建；暂存字段标 `[HandlesResourceDisposal]` 并在 `Started` 时用 `_block ??=` 复用（防止结算重复发 `Started` 覆写泄漏计数），`Dispose()` 释放阻挡并置位惰性。
+  - **战斗与叠加层移动阻挡**：`BattleMovementBlockLogic`（`core:battle`，[BattleMovementBlockLogic.cs](../BabelRushR.Core/Battle/BattleMovementBlockLogic.cs)）与 `GamePlayOverlayMovementBlockLogic`（[GamePlayOverlayMovementBlockLogic.cs](../BabelRushR.Core/GamePlay/Overlays/GamePlayOverlayMovementBlockLogic.cs)）均以 `[GamePlayAttachedLogic]` 注册，仅订阅 `EventBus` 事件而不触碰弱表属性以保持懒创建；前者复用单一 `_block` 凭据，后者按叠加层实例在字典中独立维护阻挡凭据（仅对 `MovementBlockReason != null` 的叠加层生效），`Dispose()` 统一释放并置位惰性。
   - **决策图行为（`ActionGraphBehaviorType`）**（[ActionGraphBehavior.cs](../BabelRushR.Core/Entity/Behaviors/ActionGraph/ActionGraphBehavior.cs)、[BakedActionGraph.cs](../BabelRushR.Core/Entity/Behaviors/ActionGraph/BakedActionGraph.cs)）：作为 `IEntityBehaviorType` 的 `"action_graph"` 派生类型注册，负责纯自动决策（仅在战时挂载行动，脱战时清空并重置运行状态，下次进战从 `Entry` 重新开始）。首次 `CreateBehavior()` 时经 `EntityActionType.Registry` 延迟解析并校验烘焙为 `BakedActionGraph` record（缓存校验 `ReferenceEquals(_baked.Source, this)` 以防 `record with` 浅拷贝复用旧图）：
     - 条件与转移接收精简的 `ActionGraphContext(IEntity Entity, ActionGraphBehavior Behavior, IRandomizer Randomizer)` 值类型，每个实体的运行状态保存在各自的 `ActionGraphBehavior` 实例上。
     - 每个节点携带单个 `EntityActionEntry`、时长、`IActionTransition`（`fixed` / `weighted_random` / `conditional` / `stop`）及可选局部跳转规则；`ActionTransitionTomlTypeInfo` 支持 `next = "node_id"` 字符串简写为 `FixedActionTransition`，表格写法经 `TomlTypeInfoHelper` 缓存的原生多态 `TomlTypeInfo` 直接读取原 `TomlReader` 并保留原始行列号。随机权重抽取统一使用 `GameRandoms` 的 `"core:entity.action_graph"` scope。
@@ -200,7 +204,7 @@ KirisameY.EventBus.BaseEvent
 - **延迟自动退出与结束原因**：订阅 `SceneObjectRemovedFromSceneEvent` 与 `GamePlaySceneReplacedEvent`，经 `gamePlay.Defer(...)` 在帧末退出战斗（离场/死亡前若被重新加回当前场景则取消退战；死亡清扫算 `Victory`，活着离场、手动 `TryLeaveBattle` 默认值与切场景驱逐均算 `Aborted`）。`BattleEndedEvent(BattleEndReason Reason)` 不携带掉落表，发出前先快照并清空 `LootTables`。
 - **事件顺序**：先落定状态与 `IsInBattle` 属性通知，再按因果顺序发布成员事件与战斗起止事件（`Joined → Started`、`Left → Ended`）。批量入战会先写入全部合法单位并更新 `IsInBattle`，再逐个发 `BattleUnitJoinedEvent`，最后发一次 `BattleStartedEvent`。我方成员在战斗外进出只发成员事件，不影响 `IsInBattle`。
 - **敌群遇敌与掉落挂载**：`EnemyGroupExpression`（[EnemyGroupExpression.cs](../BabelRushR.Core/Battle/EnemyGroupExpression.cs)）支持可选 `[TomlSingleOrArray] LootTables`；实例化一组 `IEntityExpression` 后创建同组 `EnemyEncounterTriggerObject`（默认范围 `DefaultRange = 5.0`、默认偏移 `DefaultOffset = 0.0`）。玩家走入范围触发时将同场景存活敌人批量拉入 `BattleSide.Enemy`，并把配置的掉落表追加进 `Battle.LootTables`。
-- **战斗结算（`gamePlay.BattleSettlement`）**（[BattleSettlement.cs](../BabelRushR.Core/Battle/BattleSettlement.cs)）：由 `Battle` 在 `BattleEndReason.Victory` 且存在掉落表时直接调用内部 `Schedule(...)` 经 `Defer` 在帧末开启（无需附加逻辑初始化器；若 `Disposed` 或玩家已死亡则跳过，避免同归于尽弹奖励）。维护 `PendingRewards` 与 `IsActive`，提供 `TryClaimCardChoice`、`TrySkipReward`、`Complete`，并发出 `BattleSettlementStartedEvent` / `BattleSettlementCompletedEvent`。
+- **战斗结算（`gamePlay.BattleSettlement`）**（[BattleSettlement.cs](../BabelRushR.Core/Battle/BattleSettlement.cs)）：实现 `IGamePlayOverlay`（`MovementBlockReason = core:battle_settlement`），由 `Battle` 在 `BattleEndReason.Victory` 且存在掉落表时直接调用内部 `Schedule(...)` 经 `Defer` 在帧末开启（无需附加逻辑初始化器；若 `Disposed` 或玩家已死亡则跳过，避免同归于尽弹奖励）。开启时向 `gamePlay.Overlays.TryOpen(this)` 压栈并发布 `BattleSettlementStartedEvent`；完结（`Complete()` 或最后一项移除）或外部直接 `Overlays.TryClose(this)` 时统一通过防重入的 `FinalizeSettlement` 清空奖励、通知 `IsActive`、关闭叠加层并发布 `BattleSettlementCompletedEvent`。
 
 ### 7. Card、CardPool、LootTable、CardDeck、CardDirector 与 EntityAction
 
