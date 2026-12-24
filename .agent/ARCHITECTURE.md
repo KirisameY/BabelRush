@@ -25,6 +25,10 @@
 │        ├─ GamePlayViewModel ▸ SceneViewModel ▸ SceneObjectViewModel  │
 │        │  （EntityViewModel ▸ HealthBarViewModel / PlainSceneObjVM） │
 │        │  ▸ CardDeckViewModel ▸ CardViewModel ▸ EntityActionVM       │
+│        │  ▸ CurrentOverlay (IGamePlayOverlayViewModel?)              │
+│        │    （由 GamePlayOverlayViewModels.Dispatch 多态创建）       │
+│        │    └─ BattleSettlementViewModel ▸ BattleRewardViewModel     │
+│        │       └─ CardChoiceRewardViewModel ▸ CardViewModel          │
 │        └─ GamePlaySettlementViewModel                                │
 │  多态分发：DispatchManager / TypeDispatch<TSource, TResult>          │
 │  基础设施：ViewModelBase / PropertyChangeReactor / CollectionWrapper │
@@ -295,9 +299,16 @@ AppViewModel（不拥有 IApp）
       │    │          ├── IEntity      ──► EntityViewModel ──► HealthBar (HealthBarViewModel)
       │    │          │                                     └─► PendingAction (EntityPendingActionViewModel?) ──► Action (EntityActionViewModel)
       │    │          └── ISceneObject ──► PlainSceneObjectViewModel
-      │    └── CardDeck (CardDeckViewModel)
-      │         └── HandPile: IReadOnlyNotifiableList<CardViewModel>
-      │              └── Actions: IReadOnlyNotifiableList<EntityActionViewModel>
+      │    ├── CardDeck (CardDeckViewModel)
+      │    │    └── HandPile: IReadOnlyNotifiableList<CardViewModel>
+      │    │         └── Actions: IReadOnlyNotifiableList<EntityActionViewModel>
+      │    └── CurrentOverlay: IGamePlayOverlayViewModel?（由 GamePlayOverlayViewModels.Dispatch 创建）
+      │         └── BattleSettlementViewModel
+      │              ├── Rewards: IReadOnlyNotifiableList<BattleRewardViewModel>
+      │              │     │  由 BattleRewardViewModels.Dispatch 按运行时类型创建：
+      │              │     └── IReward (CardChoiceReward) ──► CardChoiceRewardViewModel
+      │              │                                          └── Choices ──► CardChoiceOptionViewModel ──► CardViewModel
+      │              └── ActiveReward: BattleRewardViewModel?
       └── GamePlaySettlementViewModel
 ```
 
@@ -307,7 +318,9 @@ AppViewModel（不拥有 IApp）
 - `AppStateViewModels`（[AppStateViewModels.cs](../BabelRushR.Mvvm/ViewModels/AppStateViewModels.cs)）标注 `[DispatchContainer]`，声明 `TypeDispatch<IAppState, IScreenViewModel>` 将四个具体 Core 状态分别映射为 `MainMenuViewModel`、`GameStartSelectionViewModel`、`GamePlayViewModel` 与 `GamePlaySettlementViewModel`。
 - `AppViewModel`（[AppViewModel.cs](../BabelRushR.Mvvm/ViewModels/AppViewModel.cs)）继承 `ViewModelBase<AppViewModel>`，不拥有 `IApp`。仅监听 `IApp.CurrentState`（内部缓存 `_currentAppState` 对通配通知去重），状态变化时经 `AppStateViewModels.Dispatch` 创建新页面 VM，严格按「同步发 `CurrentScreen` 属性通知让视图卸载解绑 → 再释放旧页面 VM → 返回 `CommonApp` 后再发布 `AppStateChangedEvent` 并释放旧状态与旧 `IGamePlay`」顺序执行；同时转发 `IApp.QuitRequested`。
 - `MainMenuViewModel`（[MainMenuViewModel.cs](../BabelRushR.Mvvm/ViewModels/MainMenuViewModel.cs)）封装 `MainMenuAppState`，暴露 `StartGame()` 与 `Quit()`（释放后自动忽略）。
-- `GamePlayViewModel`（[GamePlayViewModel.cs](../BabelRushR.Mvvm/ViewModels/GamePlayViewModel.cs)）保持「不拥有 `IGamePlay`」契约，暴露 `SourceGamePlay`、`PlayerPosition`（独立订阅 `PCEntity.Position` 并经 `Track` 托管，玩家离场后仍保持最后坐标）与 `Abandon()`（请求 `GamePlayOutcome.Defeat`，由帧末 `Finishing` 交接给结算状态）。
+- `GamePlayViewModel`（[GamePlayViewModel.cs](../BabelRushR.Mvvm/ViewModels/GamePlayViewModel.cs)）保持「不拥有 `IGamePlay`」契约，暴露 `SourceGamePlay`、`PlayerPosition`（独立订阅 `PCEntity.Position` 并经 `Track` 托管，玩家离场后仍保持最后坐标）、`CurrentOverlay`（经 `GamePlayOverlayViewModels.Dispatch` 与 `IGamePlay.Overlays.CurrentOverlay` 同步，切换时按「先发属性通知再释放旧叠加层 VM」顺序处理）与 `Abandon()`（请求 `GamePlayOutcome.Defeat`，由帧末 `Finishing` 交接给结算状态）。
+- `IGamePlayOverlayViewModel`（[IGamePlayOverlayViewModel.cs](../BabelRushR.Mvvm/ViewModels/IGamePlayOverlayViewModel.cs)）继承 `INotifyPropertyChanged` 与 `IDisposable`，用作局内叠加层的统一 VM 接口；`GamePlayOverlayViewModels`（[GamePlayOverlayViewModels.cs](../BabelRushR.Mvvm/ViewModels/GamePlayOverlayViewModels.cs)）标注 `[DispatchContainer]` 并注册 `BattleSettlement → BattleSettlementViewModel`。
+- `BattleSettlementViewModel`（[BattleSettlementViewModel.cs](../BabelRushR.Mvvm/ViewModels/BattleSettlementViewModel.cs)）通过 `CollectionWrapper.List` 与 `BattleRewardViewModels`（[BattleRewardViewModels.cs](../BabelRushR.Mvvm/ViewModels/BattleRewardViewModels.cs)）映射 `PendingRewards`，维护总览态/子界面态切换的 `ActiveReward`（`OpenReward` / `CloseActiveReward` / `SkipAll`）；子奖励基类 `BattleRewardViewModel` 的 `Skip()` 仅触发 `CloseRequested` 保留奖励并返回总览，而总览 `SkipAll()` 才调用 `BattleSettlement.Complete()` 放弃全部未选奖励。`BattleSettlementViewModel` 订阅 `Rewards.ListUpdated` 以在多选 `ListItemReplaced` 时无缝将 `ActiveReward` 切往新快照。`CardChoiceRewardViewModel`（[CardChoiceRewardViewModel.cs](../BabelRushR.Mvvm/ViewModels/CardChoiceRewardViewModel.cs)）直接将 `CardChoiceReward.Choices` 中已创建的 `ICard` 包装成 `CardViewModel`。
 - `GamePlaySettlementViewModel`（[GamePlaySettlementViewModel.cs](../BabelRushR.Mvvm/ViewModels/GamePlaySettlementViewModel.cs)）封装 `GamePlaySettlementAppState`，暴露 `Outcome`、`IsVictory`、`StartInfoID`、`Seed`、`ElapsedTime` 与 `Restart()` / `RestartSameSeed()` / `ReturnToMenu()`（释放后自动忽略）。
 - `GameStartOptionViewModel`（[GameStartOptionViewModel.cs](../BabelRushR.Mvvm/ViewModels/GameStartOptionViewModel.cs)）继承 `ViewModelBase`，封装单个 `GameStartInfo`，暴露 `IsSelected`、`Select()` 与 `IReadOnlyNotifiableList<StartingDeckEntryViewModel>` 类型的 `StartingDeck`；构造时一次性解析 `MaxHP`（优先直接读取 `DelayedRecordEntityType` / `RecordEntityType`，其余类型回退创建临时实体查询）并按首次出现顺序聚合起始牌组（忽略 `Count <= 0` 的条目并计算 `TotalCardCount`）。
 - `GameStartSelectionViewModel`（[GameStartSelectionViewModel.cs](../BabelRushR.Mvvm/ViewModels/GameStartSelectionViewModel.cs)）实现 `IScreenViewModel`，封装 `GameStartSelectionAppState`，构造时通过 `Track` 托管所有 `Options`；暴露 `SelectedOption`（有选项时默认选第 1 项并同步维护选项 `IsSelected`）、`CanStart`、`SeedText`、`SetSeedText(...)`、`Back()` 与 `Start()`；`TryResolveStartRequest` 在留空时使用 `Random.Shared`，纯数字按 `ulong` 解析，其余文本经 `XxHash64` 稳定哈希为跨进程确定性种子。

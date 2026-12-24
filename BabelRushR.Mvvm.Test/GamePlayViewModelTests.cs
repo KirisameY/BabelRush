@@ -1,13 +1,21 @@
 using System.Reflection;
 
+using BabelRushR.Core.Battle;
 using BabelRushR.Core.Card.Operations;
+using BabelRushR.Core.Card.Pools;
+using BabelRushR.Core.Card.Types;
 using BabelRushR.Core.Common;
 using BabelRushR.Core.GamePlay;
+using BabelRushR.Core.GamePlay.Overlays;
+using BabelRushR.Core.Loot;
 using BabelRushR.Core.Scenery;
 using BabelRushR.Mvvm.ViewModels;
 
+using KirisameY.Registration.Data;
+
 namespace BabelRushR.Mvvm.Test;
 
+[Collection("Registry")]
 public class GamePlayViewModelTests
 {
     [Fact]
@@ -247,6 +255,90 @@ public class GamePlayViewModelTests
 
         Assert.Empty(notified);
     }
+
+    [Fact]
+    public void CurrentOverlay_Syncs_With_Overlays_Notifies_Before_Dispose_And_Ignores_Wildcard()
+    {
+        using var _cards = RegistryTestAccessor.IsolateEntries(CardType.Registry);
+        using var _pools = RegistryTestAccessor.IsolateEntries(CardPool.Registry);
+        using var _loot = RegistryTestAccessor.IsolateEntries(LootTable.Registry);
+
+        var cardKey = RegKey.From("test", "ov_vm_card");
+        var poolKey = RegKey.From("test", "ov_vm_pool");
+        var lootKey = RegKey.From("test", "ov_vm_loot");
+        RegistryTestAccessor.SetEntry(CardType.Registry, cardKey, new RecordCardType(cardKey, 1, []));
+        RegistryTestAccessor.SetEntry(CardPool.Registry, poolKey, new ExplicitCardPool(poolKey, [new(cardKey)]));
+        RegistryTestAccessor.SetEntry(LootTable.Registry, lootKey, new CardChoiceLootTable(lootKey, poolKey));
+
+        using var _freezeCards = RegistryTestAccessor.FreezeTemporarily(CardType.Registry);
+        using var _freezePools = RegistryTestAccessor.FreezeTemporarily(CardPool.Registry);
+        using var _freezeLoot = RegistryTestAccessor.FreezeTemporarily(LootTable.Registry);
+
+        using var gamePlay = CommonGamePlay.Create(12, new TestEntity(maxHP: 10));
+        using var viewModel = new GamePlayViewModel(gamePlay);
+        Assert.Null(viewModel.CurrentOverlay);
+
+        // 第 1 场战斗结算出叠层。
+        var enemy1 = new TestEntity(maxHP: 5);
+        gamePlay.Scene.AddObject(enemy1);
+        gamePlay.Battle.TryJoinBattle(enemy1, BattleSide.Enemy);
+        gamePlay.Battle.AddLootTable(LootTable.Registry[lootKey]);
+        enemy1.Health.HP = 0;
+        gamePlay.Update(0.016);
+
+        var firstOverlay = Assert.IsType<BattleSettlementViewModel>(viewModel.CurrentOverlay);
+        Assert.Same(gamePlay.BattleSettlement, firstOverlay.SourceSettlement);
+
+        // 通配通知不应重建叠加层 VM。
+        RaisePropertyChanged(gamePlay.Overlays, null);
+        RaisePropertyChanged(gamePlay.Overlays, nameof(GamePlayOverlayManager.CurrentOverlay));
+        Assert.Same(firstOverlay, viewModel.CurrentOverlay);
+
+        // 关闭时先发 CurrentOverlay 属性通知，再释放旧 VM。
+        var sawNullBeforeDispose = false;
+        var disposedOnNotify = true;
+        viewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(GamePlayViewModel.CurrentOverlay)) return;
+            if (viewModel.CurrentOverlay is null)
+            {
+                sawNullBeforeDispose = true;
+                disposedOnNotify     = IsViewModelDisposed(firstOverlay);
+            }
+        };
+
+        firstOverlay.SkipAll();
+        Assert.Null(viewModel.CurrentOverlay);
+        Assert.True(sawNullBeforeDispose);
+        Assert.False(disposedOnNotify);
+        Assert.True(IsViewModelDisposed(firstOverlay));
+
+        // 第 2 场战斗结算能重新挂载新的叠加层 VM。
+        var enemy2 = new TestEntity(maxHP: 5);
+        gamePlay.Scene.AddObject(enemy2);
+        gamePlay.Battle.TryJoinBattle(enemy2, BattleSide.Enemy);
+        gamePlay.Battle.AddLootTable(LootTable.Registry[lootKey]);
+        enemy2.Health.HP = 0;
+        gamePlay.Update(0.016);
+
+        var secondOverlay = Assert.IsType<BattleSettlementViewModel>(viewModel.CurrentOverlay);
+        Assert.NotSame(firstOverlay, secondOverlay);
+
+        // 释放后旧 overlay VM 不会再驱动新结算。
+        firstOverlay.SkipAll();
+        Assert.Same(secondOverlay, viewModel.CurrentOverlay);
+        Assert.True(gamePlay.BattleSettlement.IsActive);
+
+        viewModel.Dispose();
+        Assert.Null(viewModel.CurrentOverlay);
+        Assert.True(IsViewModelDisposed(secondOverlay));
+    }
+
+    private static readonly PropertyInfo IsDisposedProperty =
+        typeof(BabelRushR.Mvvm.Infrastructure.ViewModelBase).GetProperty("IsDisposed", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+    private static bool IsViewModelDisposed(BabelRushR.Mvvm.Infrastructure.ViewModelBase vm) =>
+        (bool)IsDisposedProperty.GetValue(vm)!;
 
     /// <summary>
     ///     <c>OnPropertyChanged</c> 是 protected，测试靠反射拿到它来伪造属性通知。

@@ -3,6 +3,7 @@ using System.Collections.Immutable;
 
 using BabelRushR.Core.Card.Operations;
 using BabelRushR.Core.GamePlay;
+using BabelRushR.Core.GamePlay.Overlays;
 using BabelRushR.Core.Scenery.Objects;
 using BabelRushR.Mvvm.Infrastructure;
 
@@ -19,9 +20,22 @@ public sealed class GamePlayViewModel : ViewModelBase<GamePlayViewModel>, IScree
 {
     public GamePlayViewModel(IGamePlay gamePlay) : base(gamePlay, Reactions)
     {
-        _gamePlay = gamePlay;
+        _gamePlay            = gamePlay;
+        _currentOverlayModel = _gamePlay.Overlays.CurrentOverlay;
+        _currentOverlay      = CreateOverlay(_currentOverlayModel);
+
         Track(_gamePlay.PlayerState.PCEntity.Subscribe(
             (_, args) => PlayerEntityReactions.Forward(args.PropertyName, this, OnPropertyChanged)));
+        Track(_gamePlay.Overlays.Subscribe(
+            (_, args) => OverlayReactions.Forward(args.PropertyName, this, OnPropertyChanged)));
+    }
+
+    protected override void DisposeCore()
+    {
+        var current = _currentOverlay;
+        _currentOverlay      = null;
+        _currentOverlayModel = null;
+        current?.Dispose();
     }
 
     private static readonly PropertyChangeReactor<GamePlayViewModel> Reactions = new(
@@ -37,6 +51,13 @@ public sealed class GamePlayViewModel : ViewModelBase<GamePlayViewModel>, IScree
         new Dictionary<string, (ImmutableArray<Action<GamePlayViewModel>> Updates, ImmutableArray<string> Notifications)>
         {
             [nameof(ISceneObject.Position)] = ([], [nameof(PlayerPosition)]),
+        }.ToFrozenDictionary()
+    );
+
+    private static readonly PropertyChangeReactor<GamePlayViewModel> OverlayReactions = new(
+        new Dictionary<string, (ImmutableArray<Action<GamePlayViewModel>> Updates, ImmutableArray<string> Notifications)>
+        {
+            [nameof(GamePlayOverlayManager.CurrentOverlay)] = ([SyncCurrentOverlay], []),
         }.ToFrozenDictionary()
     );
 
@@ -83,6 +104,34 @@ public sealed class GamePlayViewModel : ViewModelBase<GamePlayViewModel>, IScree
 
     public CardDeckViewModel CardDeck =>
         field ??= Track(new CardDeckViewModel(_gamePlay.PlayerState.CardDeck, _gamePlay.CardDirector));
+
+    private IGamePlayOverlay? _currentOverlayModel;
+    private IGamePlayOverlayViewModel? _currentOverlay;
+
+    public IGamePlayOverlayViewModel? CurrentOverlay => _currentOverlay;
+
+    private static IGamePlayOverlayViewModel? CreateOverlay(IGamePlayOverlay? overlay) =>
+        overlay is null ? null : GamePlayOverlayViewModels.Dispatch.Create(overlay);
+
+    private static void SyncCurrentOverlay(GamePlayViewModel instance)
+    {
+        var nextModel = instance._gamePlay.Overlays.CurrentOverlay;
+        if (ReferenceEquals(instance._currentOverlayModel, nextModel)) return;
+
+        var nextVm = CreateOverlay(nextModel);
+        if (instance.IsDisposed)
+        {
+            nextVm?.Dispose();
+            return;
+        }
+
+        // 先同步通知视图层卸载解绑旧叠加层，再释放旧叠加层 VM。
+        var oldVm = instance._currentOverlay;
+        instance._currentOverlayModel = nextModel;
+        instance._currentOverlay      = nextVm;
+        instance.OnPropertyChanged(nameof(CurrentOverlay));
+        oldVm?.Dispose();
+    }
 
     private static void UpdateScene(GamePlayViewModel instance)
     {
