@@ -1,8 +1,8 @@
 using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 
+using BabelRushR.Core.Card;
 using BabelRushR.Core.Card.Operations;
-using BabelRushR.Core.Card.Types;
 using BabelRushR.Core.Common;
 using BabelRushR.Core.GamePlay;
 using BabelRushR.Core.Loot;
@@ -11,26 +11,20 @@ using KirisameY.NotifiableCollections.Collections;
 
 namespace BabelRushR.Core.Battle;
 
-public sealed class BattleSettlement : ObservableObject
+public sealed class BattleSettlement(IGamePlay gamePlay) : ObservableObject
 {
-    private readonly IGamePlay _gamePlay;
     private readonly NotifiableList<IReward> _pendingRewards = [];
-
-    public BattleSettlement(IGamePlay gamePlay)
-    {
-        _gamePlay = gamePlay;
-    }
 
     public IReadOnlyNotifiableList<IReward> PendingRewards => field ??= _pendingRewards.AsReadOnlyNotifiableList();
 
     public bool IsActive => _pendingRewards.Count > 0;
 
-    public bool TryClaimCardChoice(CardChoiceReward reward, ICardType chosenCard, CardPile targetPile = CardPile.Draw)
+    public bool TryClaimCardChoice(CardChoiceReward reward, ICard chosenCard, CardPile targetPile = CardPile.Draw)
     {
         var index = _pendingRewards.IndexOf(reward);
         if (index < 0 || !reward.Choices.Contains(chosenCard)) return false;
 
-        _gamePlay.PlayerState.CardDeck.AddCard(chosenCard.CreateCard(), targetPile);
+        gamePlay.PlayerState.CardDeck.AddCard(chosenCard, targetPile);
 
         if (reward.PickCount <= 1 || reward.Choices.Length <= 1)
         {
@@ -60,7 +54,7 @@ public sealed class BattleSettlement : ObservableObject
 
         _pendingRewards.Clear();
         OnPropertyChanged(nameof(IsActive));
-        _gamePlay.EventBus.Publish(new BattleSettlementCompletedEvent());
+        gamePlay.EventBus.Publish(new BattleSettlementCompletedEvent());
     }
 
     private void RemoveRewardAt(int index)
@@ -69,24 +63,24 @@ public sealed class BattleSettlement : ObservableObject
         if (_pendingRewards.Count == 0)
         {
             OnPropertyChanged(nameof(IsActive));
-            _gamePlay.EventBus.Publish(new BattleSettlementCompletedEvent());
+            gamePlay.EventBus.Publish(new BattleSettlementCompletedEvent());
         }
     }
 
     internal void Schedule(ImmutableArray<ILootTable> lootTables)
     {
         if (lootTables.IsDefaultOrEmpty) return;
-        _gamePlay.Defer(() => OpenSettlement(lootTables));
+        gamePlay.Defer(() => OpenSettlement(lootTables));
     }
 
     private void OpenSettlement(ImmutableArray<ILootTable> lootTables)
     {
-        if (_gamePlay.Disposed || !_gamePlay.PlayerState.PCEntity.IsAlive) return;
+        if (gamePlay.Disposed || !gamePlay.PlayerState.PCEntity.IsAlive) return;
 
         List<IReward> generated = [];
         foreach (var table in lootTables)
         {
-            foreach (var reward in table.GenerateRewards(_gamePlay))
+            foreach (var reward in table.GenerateRewards(gamePlay))
                 generated.Add(reward);
         }
 
@@ -97,7 +91,7 @@ public sealed class BattleSettlement : ObservableObject
             _pendingRewards.Add(reward);
         if (!wasActive) OnPropertyChanged(nameof(IsActive));
 
-        _gamePlay.EventBus.Publish(new BattleSettlementStartedEvent([.. generated]));
+        gamePlay.EventBus.Publish(new BattleSettlementStartedEvent([.. generated]));
     }
 }
 

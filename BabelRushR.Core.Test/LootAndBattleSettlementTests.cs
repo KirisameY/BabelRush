@@ -173,26 +173,72 @@ public class LootAndBattleSettlementTests
         Assert.True(gamePlay.BattleSettlement.IsActive);
         Assert.Equal(2, gamePlay.BattleSettlement.PendingRewards.Count);
 
-        // 领取第一份单选奖励。
+        // 领取第一份单选奖励，验证入堆的是同一个 ICard 实例。
         var rewardA = Assert.IsType<CardChoiceReward>(gamePlay.BattleSettlement.PendingRewards[0]);
-        Assert.True(gamePlay.BattleSettlement.TryClaimCardChoice(rewardA, rewardA.Choices[0]));
+        var chosenA = rewardA.Choices[0];
+        Assert.True(gamePlay.BattleSettlement.TryClaimCardChoice(rewardA, chosenA));
         Assert.Single(gamePlay.BattleSettlement.PendingRewards);
+        Assert.Contains(chosenA, gamePlay.PlayerState.CardDeck.HandPile.Concat(gamePlay.PlayerState.CardDeck.DrawPile));
 
-        // 领取第二份双选奖励的第一张牌：剩余 1 选 1，结结算仍保持开启。
+        // 领取第二份双选奖励的第一张牌：剩余 1 选 1，结算仍保持开启。
         var rewardB = Assert.IsType<CardChoiceReward>(gamePlay.BattleSettlement.PendingRewards[0]);
+        var chosenB = rewardB.Choices[0];
         Assert.Equal(2, rewardB.PickCount);
-        Assert.True(gamePlay.BattleSettlement.TryClaimCardChoice(rewardB, rewardB.Choices[0]));
+        Assert.True(gamePlay.BattleSettlement.TryClaimCardChoice(rewardB, chosenB));
         Assert.True(gamePlay.BattleSettlement.IsActive);
+        Assert.Contains(chosenB, gamePlay.PlayerState.CardDeck.HandPile.Concat(gamePlay.PlayerState.CardDeck.DrawPile));
 
         var rewardBNext = Assert.IsType<CardChoiceReward>(gamePlay.BattleSettlement.PendingRewards[0]);
         Assert.Equal(1, rewardBNext.PickCount);
         Assert.Single(rewardBNext.Choices);
+        Assert.Same(rewardB.Choices[1], rewardBNext.Choices[0]);
         Assert.True(gamePlay.BattleSettlement.TrySkipReward(rewardBNext));
 
         Assert.False(gamePlay.BattleSettlement.IsActive);
         Assert.Empty(gamePlay.BattleSettlement.PendingRewards);
         Assert.Contains("settlement_completed", trace);
         Assert.Equal(2, gamePlay.PlayerState.CardDeck.HandPile.Count + gamePlay.PlayerState.CardDeck.DrawPile.Count);
+    }
+
+    [Fact]
+    public void NonUnique_CardChoiceReward_Removes_Only_The_Chosen_Card_Instance()
+    {
+        using var _cards = RegistryTestAccessor.IsolateEntries(CardType.Registry);
+        using var _pools = RegistryTestAccessor.IsolateEntries(CardPool.Registry);
+        using var _loot = RegistryTestAccessor.IsolateEntries(LootTable.Registry);
+
+        var cardKey = Key("nu_card");
+        var poolKey = Key("nu_pool");
+        var lootKey = Key("nu_loot");
+        RegistryTestAccessor.SetEntry(CardType.Registry, cardKey, new RecordCardType(cardKey, 1, []));
+        RegistryTestAccessor.SetEntry(CardPool.Registry, poolKey, new ExplicitCardPool(poolKey, [new(cardKey)]));
+        RegistryTestAccessor.SetEntry(LootTable.Registry, lootKey, new CardChoiceLootTable(lootKey, poolKey, ChoiceCount: 2, PickCount: 2, Unique: false));
+
+        using var _freezeCards = RegistryTestAccessor.FreezeTemporarily(CardType.Registry);
+        using var _freezePools = RegistryTestAccessor.FreezeTemporarily(CardPool.Registry);
+        using var _freezeLoot = RegistryTestAccessor.FreezeTemporarily(LootTable.Registry);
+
+        using var gamePlay = CommonGamePlay.Create(99, new TestEntity(maxHP: 10));
+        var enemy = new TestEntity(maxHP: 5);
+        gamePlay.Scene.AddObject(enemy);
+        gamePlay.Battle.TryJoinBattle(enemy, BattleSide.Enemy);
+        gamePlay.Battle.AddLootTable(LootTable.Registry[lootKey]);
+
+        enemy.Health.HP = 0;
+        gamePlay.Update(0.016);
+
+        var reward = Assert.IsType<CardChoiceReward>(Assert.Single(gamePlay.BattleSettlement.PendingRewards));
+        Assert.Equal(2, reward.Choices.Length);
+        Assert.NotSame(reward.Choices[0], reward.Choices[1]);
+
+        var firstChoice = reward.Choices[0];
+        var secondChoice = reward.Choices[1];
+        Assert.True(gamePlay.BattleSettlement.TryClaimCardChoice(reward, firstChoice));
+
+        var remaining = Assert.IsType<CardChoiceReward>(Assert.Single(gamePlay.BattleSettlement.PendingRewards));
+        Assert.Equal(1, remaining.PickCount);
+        Assert.Same(secondChoice, Assert.Single(remaining.Choices));
+        Assert.Contains(firstChoice, gamePlay.PlayerState.CardDeck.HandPile.Concat(gamePlay.PlayerState.CardDeck.DrawPile));
     }
 
     [Fact]

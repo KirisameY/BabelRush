@@ -162,8 +162,8 @@ KirisameY.EventBus.BaseEvent
 
 - `IScene.Objects` 是 `IReadOnlyNotifiableSet<ISceneObject>`（底层实现为 `NotifiableInsertOrderedSet<ISceneObject>`，兼顾去重与稳定插入顺序）。
 - `SceneObjectBase` 用 `Interlocked.CompareExchange` 保证一个物件同一时刻只能依附一个 `IScene`，重复加入或从错误场景移除都会抛 `InvalidOperationException`。
-- `ISceneObjectExpression`（[ISceneObjectExpression.cs](../BabelRushR.Core/Scenery/Objects/ISceneObjectExpression.cs)）标注 `[TomlPolymorphic(TypeDiscriminatorPropertyName = "type")]` 并显式注册派生类型（`"entity"` → `EntityTypeExpression`、`"enemy_group"` → `EnemyGroupExpression`），`CreateObjects()` 返回带相对偏移的 `IEnumerable<SceneObjectPlacement>`，由 [RecordRoomDefinition.cs](../BabelRushR.Core/Level/RecordRoomDefinition.cs) 展开并累加偏移。
-- `IEntityExpression` 继承 `ISceneObjectExpression` 并返回 `IEnumerable<EntityPlacement>`（派生自 `SceneObjectPlacement`）；`EntityTypeExpression` 仅保存 `RegKey`，在创建实体时再延迟查找 `EntityType.Registry`。
+- `ISceneObjectExpression`（[ISceneObjectExpression.cs](../BabelRushR.Core/Scenery/Objects/ISceneObjectExpression.cs)）标注 `[TomlPolymorphic(TypeDiscriminatorPropertyName = "type")]` 并显式注册派生类型（`"entity"` → `DelayedRecordTypedEntityExpression`、`"enemy_group"` → `EnemyGroupExpression`），`CreateObjects()` 返回带相对偏移的 `IEnumerable<SceneObjectPlacement>`，由 [RecordRoomDefinition.cs](../BabelRushR.Core/Level/RecordRoomDefinition.cs) 展开并累加偏移。
+- `IEntityExpression` 继承 `ISceneObjectExpression` 并返回 `IEnumerable<EntityPlacement>`（派生自 `SceneObjectPlacement`）；`TypedEntityExpression` 衍生出 `RecordTypedEntityExpression`（直接持有 `IEntityType`）与 `DelayedRecordTypedEntityExpression`（仅保存 `RegKey`，在创建实体时再延迟查找 `EntityType.Registry`）。
 - `PlayerTriggerObject(double range)`（[PlayerTriggerObject.cs](../BabelRushR.Core/Scenery/Objects/PlayerTriggerObject.cs)）校验非负有限范围，挂入场景后在 `Update` 中检测与同场景 `PCEntity` 的距离并触发 `Triggered(pc)`；内部通过 `_unattached` 与嵌套 `[GamePlayAttachedLogic]` 补齐先入场景后挂宿主或切场景后的 PC 引用，从场景移除时同步清理。
 
 ### 5. Entity、PendingAction、Health 与 Damage
@@ -206,7 +206,7 @@ KirisameY.EventBus.BaseEvent
 
 - **模板、标签与实例分离**：`ICardType`（如 `RecordCardType` / `DelayedRecordCardType`）暴露 `Tags`（`IReadOnlySet<RegKey>`；`DelayedRecordCardType.Tags` 直接为 `ImmutableHashSet<RegKey>` 独立 `init` 属性 + `[TomlSingleOrArray]`），在 `CardType.Registry` 中共享一份不可变模板；`CreateCard()` 生成的 `RecordTypedCard` 各自独立持有可修饰的 `Cost`（min 0）和 `Actions` 实例。
 - **卡池（`CardPool.Registry`，`/card_pools`，根键 `"card_pool"`）**：只支持注册定义后通过 ID 引用，不支持内联。`ICardPool` 仅定义 `ID` 与 `GetBaked()`，返回不可变的 `BakedCardPool`（内部 `ImmutableArray<Entry>` 保存 `(Card, Weight, CumulativeWeight)`，创建时过滤无效权重、按 `Card.ID` 累加去重并计算前缀和）。`RollOne` 与放回抽样走二分查找；不放回抽样（`unique: true`）在 `count < N` 时采用稀疏树状数组（Hash-backed BIT）+ 倍增搜索并借 `[ThreadStatic]` 缓冲复用字典与集合，在 `count >= N` 时直接 Fisher-Yates 洗牌返回。内置派生类型：`ExplicitCardPool`（`"explicit"`）、`FilterCardPool`（`"filter"`，按 `IncludeTags` / `ExcludeTags` 筛查 `CardType.Registry.Values` 并按 ID 稳定排序）、`MergedCardPool`（`"merged"`，按 `entry.Weight / sub.TotalWeight` 缩放子池权重合并，实例守卫检测到循环引用时抛 `InvalidOperationException`），三者均对 `GetBaked()` 结果做实例缓存并校验 `ReferenceEquals(_cachedSource, this)` 以防 `record with` 浅拷贝复用旧缓存；占位回退为 `PlaceHolderCardPool`。
-- **掉落表（`LootTable.Registry`，`/loot_tables`，根键 `"loot_table"`）**：`ILootTable` 内置 `CardChoiceLootTable`（`"card_choice"`，随机域 `core:loot.card_pool`，调用 `GetBaked().Roll(...)` 产出 `CardChoiceReward`）与 `CompositeLootTable`（`"composite"`，实例守卫检测到循环引用时抛 `InvalidOperationException`），以及占位回退 `PlaceHolderLootTable`。
+- **掉落表（`LootTable.Registry`，`/loot_tables`，根键 `"loot_table"`）**：`ILootTable` 内置 `CardChoiceLootTable`（`"card_choice"`，随机域 `core:loot.card_pool`，调用 `GetBaked().Roll(...)` 后即场实例化为 `ICard` 并封装为 `CardChoiceReward`）与 `CompositeLootTable`（`"composite"`，实例守卫检测到循环引用时抛 `InvalidOperationException`），以及占位回退 `PlaceHolderLootTable`。
 - **牌堆管理（`CommonCardDeck`）**：
   - 维护 `HandPile`、`DrawPile`、`DiscardPile`（`IReadOnlyNotifiableList<ICard>`），`ICardDeck.HandLimit` 为上限；
   - 手牌满时，新加进手牌的牌自动分流到 `DrawPile`，从其他牌堆移入手牌则会分流到 `DiscardPile` 或 `DrawPile`；

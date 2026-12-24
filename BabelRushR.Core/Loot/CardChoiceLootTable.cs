@@ -22,6 +22,8 @@ public sealed record CardChoiceLootTable(
         var rolled = pool.GetBaked().Roll(gamePlay.Randoms.GetRandomizer(RandomScope), ChoiceCount, Unique);
         if (rolled.Count == 0) yield break;
 
-        yield return new CardChoiceReward([.. rolled], Math.Min(PickCount, rolled.Count));
+        yield return new CardChoiceReward(
+            [.. rolled.Select(static type => type.CreateCard())],
+            Math.Min(PickCount, rolled.Count));
     }
 }
