@@ -15,13 +15,9 @@ namespace BabelRushR.Core.Battle;
 
 public sealed class BattleSettlement(IGamePlay gamePlay) : ObservableObject, IGamePlayOverlay
 {
-    public static readonly RegKey MovementBlockReason = RegKey.From("core", "battle_settlement");
+    #region Rewards & State
 
     private readonly NotifiableList<IReward> _pendingRewards = [];
-    private bool _closing;
-
-    RegKey? IGamePlayOverlay.MovementBlockReason => MovementBlockReason;
-
     public IReadOnlyNotifiableList<IReward> PendingRewards => field ??= _pendingRewards.AsReadOnlyNotifiableList();
 
     public bool IsActive => _pendingRewards.Count > 0;
@@ -69,28 +65,13 @@ public sealed class BattleSettlement(IGamePlay gamePlay) : ObservableObject, IGa
             FinalizeSettlement(closeOverlay: true);
     }
 
-    private void FinalizeSettlement(bool closeOverlay)
-    {
-        if (_closing) return;
-        _closing = true;
-        try
-        {
-            if (_pendingRewards.Count > 0) _pendingRewards.Clear();
-            OnPropertyChanged(nameof(IsActive));
-            if (closeOverlay) gamePlay.Overlays.TryClose(this);
-            gamePlay.EventBus.Publish(new BattleSettlementCompletedEvent());
-        }
-        finally
-        {
-            _closing = false;
-        }
-    }
+    #endregion
 
-    void IGamePlayOverlay.OnClosed(IGamePlay _)
-    {
-        if (_closing || gamePlay.Disposed || _pendingRewards.Count == 0) return;
-        FinalizeSettlement(closeOverlay: false);
-    }
+
+    #region Overlay & Lifecycle
+
+    public static readonly RegKey MovementBlockReason = RegKey.From("core", "battle_settlement");
+    RegKey? IGamePlayOverlay.MovementBlockReason => MovementBlockReason;
 
     internal void Schedule(ImmutableArray<ILootTable> lootTables)
     {
@@ -122,6 +103,33 @@ public sealed class BattleSettlement(IGamePlay gamePlay) : ObservableObject, IGa
 
         gamePlay.EventBus.Publish(new BattleSettlementStartedEvent([.. generated]));
     }
+
+    private bool _closing;
+
+    private void FinalizeSettlement(bool closeOverlay)
+    {
+        if (_closing) return;
+        _closing = true;
+        try
+        {
+            if (_pendingRewards.Count > 0) _pendingRewards.Clear();
+            OnPropertyChanged(nameof(IsActive));
+            if (closeOverlay) gamePlay.Overlays.TryClose(this);
+            gamePlay.EventBus.Publish(new BattleSettlementCompletedEvent());
+        }
+        finally
+        {
+            _closing = false;
+        }
+    }
+
+    void IGamePlayOverlay.OnClosed(IGamePlay _)
+    {
+        if (_closing || gamePlay.Disposed || _pendingRewards.Count == 0) return;
+        FinalizeSettlement(closeOverlay: false);
+    }
+
+    #endregion
 }
 
 public static class BattleSettlementAttachment

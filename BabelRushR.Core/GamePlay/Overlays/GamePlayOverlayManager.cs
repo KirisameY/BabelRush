@@ -8,8 +8,9 @@ namespace BabelRushR.Core.GamePlay.Overlays;
 
 public sealed class GamePlayOverlayManager : ObservableObject
 {
+    #region Construction & Lifetime
+
     private readonly IGamePlay _gamePlay;
-    private readonly NotifiableList<IGamePlayOverlay> _stack = [];
 
     public GamePlayOverlayManager(IGamePlay gamePlay)
     {
@@ -17,6 +18,25 @@ public sealed class GamePlayOverlayManager : ObservableObject
         _gamePlay.Disposing += OnGamePlayDisposing;
     }
 
+    private void OnGamePlayDisposing()
+    {
+        if (_stack.Count == 0) return;
+
+        var snapshot = _stack.ToArray();
+        for (var i = snapshot.Length - 1; i >= 0; i--)
+            snapshot[i].OnClosed(_gamePlay);
+
+        _stack.Clear();
+        OnPropertyChanged(nameof(CurrentOverlay));
+        OnPropertyChanged(nameof(HasOverlay));
+    }
+
+    #endregion
+
+
+    #region Overlays
+
+    private readonly NotifiableList<IGamePlayOverlay> _stack = [];
     public IReadOnlyNotifiableList<IGamePlayOverlay> Stack => field ??= _stack.AsReadOnlyNotifiableList();
 
     public IGamePlayOverlay? CurrentOverlay => _stack.Count > 0 ? _stack[^1] : null;
@@ -57,18 +77,7 @@ public sealed class GamePlayOverlayManager : ObservableObject
         return true;
     }
 
-    private void OnGamePlayDisposing()
-    {
-        if (_stack.Count == 0) return;
-
-        var snapshot = _stack.ToArray();
-        for (var i = snapshot.Length - 1; i >= 0; i--)
-            snapshot[i].OnClosed(_gamePlay);
-
-        _stack.Clear();
-        OnPropertyChanged(nameof(CurrentOverlay));
-        OnPropertyChanged(nameof(HasOverlay));
-    }
+    #endregion
 }
 
 public static class GamePlayOverlayAttachment

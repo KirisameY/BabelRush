@@ -44,7 +44,6 @@ public partial class GamePlayUI : Node
     #region Binding
 
     private readonly List<IBindHandle> _binds = [];
-    private Control? _currentOverlayView;
 
     private IGamePlayOverlayViewModel? CurrentOverlay
     {
@@ -76,7 +75,6 @@ public partial class GamePlayUI : Node
         if (ViewModel is not { } viewModel)
         {
             AbandonButton.Visible = false;
-            CurrentOverlay        = null;
             return;
         }
 
@@ -116,6 +114,8 @@ public partial class GamePlayUI : Node
         CurrentOverlay = null;
         GetNodeOrNull<SceneCamera>("Camera")?.ResetSnap();
     }
+
+    private Control? _currentOverlayView;
 
     private void MountOverlay(IGamePlayOverlayViewModel? overlay)
     {

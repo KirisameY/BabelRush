@@ -45,7 +45,6 @@ public partial class BattleSettlementOverlayUI : Control
     #region Binding
 
     private readonly List<IBindHandle> _binds = [];
-    private Control? _activeSubView;
 
     public BattleSettlementViewModel? ViewModel
     {
@@ -88,6 +87,8 @@ public partial class BattleSettlementOverlayUI : Control
         _binds.Clear();
         ActiveReward = null;
     }
+
+    private Control? _activeSubView;
 
     private void MountSubScreen(BattleRewardViewModel? reward)
     {

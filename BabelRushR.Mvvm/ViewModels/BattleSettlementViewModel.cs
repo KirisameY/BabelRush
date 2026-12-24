@@ -9,8 +9,9 @@ namespace BabelRushR.Mvvm.ViewModels;
 
 public sealed class BattleSettlementViewModel : ViewModelBase, IGamePlayOverlayViewModel
 {
+    #region Construction & Lifetime
+
     private readonly BattleSettlement _settlement;
-    private BattleRewardViewModel? _activeReward;
 
     public BattleSettlementViewModel(BattleSettlement settlement)
     {
@@ -20,10 +21,18 @@ public sealed class BattleSettlementViewModel : ViewModelBase, IGamePlayOverlayV
         Track(new ActionDisposable(() => Rewards.ListUpdated -= OnRewardsUpdated));
     }
 
+    protected override void DisposeCore() => _activeReward = null;
+
+    #endregion
+
+
+    #region Rewards & Selection
+
     public BattleSettlement SourceSettlement => _settlement;
 
     public IReadOnlyNotifiableList<BattleRewardViewModel> Rewards { get; }
 
+    private BattleRewardViewModel? _activeReward;
     public BattleRewardViewModel? ActiveReward
     {
         get => _activeReward;
@@ -52,8 +61,6 @@ public sealed class BattleSettlementViewModel : ViewModelBase, IGamePlayOverlayV
         if (IsDisposed) return;
         _settlement.Complete();
     }
-
-    protected override void DisposeCore() => _activeReward = null;
 
     private BattleRewardViewModel WrapReward(IReward reward)
     {
@@ -97,4 +104,6 @@ public sealed class BattleSettlementViewModel : ViewModelBase, IGamePlayOverlayV
                 break;
         }
     }
+
+    #endregion
 }

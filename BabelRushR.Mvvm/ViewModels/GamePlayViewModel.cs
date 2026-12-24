@@ -18,26 +18,6 @@ namespace BabelRushR.Mvvm.ViewModels;
 /// </remarks>
 public sealed class GamePlayViewModel : ViewModelBase<GamePlayViewModel>, IScreenViewModel
 {
-    public GamePlayViewModel(IGamePlay gamePlay) : base(gamePlay, Reactions)
-    {
-        _gamePlay            = gamePlay;
-        _currentOverlayModel = _gamePlay.Overlays.CurrentOverlay;
-        _currentOverlay      = CreateOverlay(_currentOverlayModel);
-
-        Track(_gamePlay.PlayerState.PCEntity.Subscribe(
-            (_, args) => PlayerEntityReactions.Forward(args.PropertyName, this, OnPropertyChanged)));
-        Track(_gamePlay.Overlays.Subscribe(
-            (_, args) => OverlayReactions.Forward(args.PropertyName, this, OnPropertyChanged)));
-    }
-
-    protected override void DisposeCore()
-    {
-        var current = _currentOverlay;
-        _currentOverlay      = null;
-        _currentOverlayModel = null;
-        current?.Dispose();
-    }
-
     private static readonly PropertyChangeReactor<GamePlayViewModel> Reactions = new(
         new Dictionary<string, (ImmutableArray<Action<GamePlayViewModel>> Updates, ImmutableArray<string> Notifications)>
         {
@@ -60,6 +40,31 @@ public sealed class GamePlayViewModel : ViewModelBase<GamePlayViewModel>, IScree
             [nameof(GamePlayOverlayManager.CurrentOverlay)] = ([SyncCurrentOverlay], []),
         }.ToFrozenDictionary()
     );
+
+
+    #region Construction & Lifetime
+
+    public GamePlayViewModel(IGamePlay gamePlay) : base(gamePlay, Reactions)
+    {
+        _gamePlay            = gamePlay;
+        _currentOverlayModel = _gamePlay.Overlays.CurrentOverlay;
+        _currentOverlay      = CreateOverlay(_currentOverlayModel);
+
+        Track(_gamePlay.PlayerState.PCEntity.Subscribe(
+            (_, args) => PlayerEntityReactions.Forward(args.PropertyName, this, OnPropertyChanged)));
+        Track(_gamePlay.Overlays.Subscribe(
+            (_, args) => OverlayReactions.Forward(args.PropertyName, this, OnPropertyChanged)));
+    }
+
+    protected override void DisposeCore()
+    {
+        var current = _currentOverlay;
+        _currentOverlay      = null;
+        _currentOverlayModel = null;
+        current?.Dispose();
+    }
+
+    #endregion
 
 
     #region Core & Lifetime

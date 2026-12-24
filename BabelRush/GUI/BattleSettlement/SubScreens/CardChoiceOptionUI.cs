@@ -30,9 +30,15 @@ public partial class CardChoiceOptionUI : MarginContainer
     #endregion
 
 
-    #region Nodes & Binding
+    #region Nodes
 
     private CardUI CardUI => field ??= GetNode<CardUI>("CardUI");
+
+    #endregion
+
+
+    #region Binding
+
     private readonly List<IBindHandle> _binds = [];
 
     public CardChoiceOptionViewModel? ViewModel
@@ -52,8 +58,10 @@ public partial class CardChoiceOptionUI : MarginContainer
         Unbind();
         if (ViewModel is not { } option) return;
 
-        CardUI.ViewModel = option.Card;
-        _binds.Add(Binder.BindEvent(CardUI, nameof(Button.Pressed), option, o => (Action)o.Choose));
+        _binds.AddRange(
+            Binder.BindPropertyOneWay(option, o => o.Card, this, ui => ui.CardUI.ViewModel!),
+            Binder.BindEvent(CardUI, nameof(Button.Pressed), option, o => (Action)o.Choose)
+        );
     }
 
     private void Unbind()

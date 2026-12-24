@@ -22,8 +22,7 @@ public sealed class CardChoiceOptionViewModel(ICard card, Action<ICard> choose) 
 
 public sealed class CardChoiceRewardViewModel : BattleRewardViewModel
 {
-    private readonly CardChoiceReward _reward;
-    private readonly NotifiableList<CardChoiceOptionViewModel> _choices = [];
+    #region Construction & Lifetime
 
     public CardChoiceRewardViewModel(CardChoiceReward reward, BattleSettlement settlement) : base(reward)
     {
@@ -32,13 +31,22 @@ public sealed class CardChoiceRewardViewModel : BattleRewardViewModel
             _choices.Add(Track(new CardChoiceOptionViewModel(card, c => settlement.TryClaimCardChoice(_reward, c))));
     }
 
+    protected override void DisposeCore() => _choices.Clear();
+
+    #endregion
+
+
+    #region Choices
+
+    private readonly CardChoiceReward _reward;
     public CardChoiceReward SourceCardChoice => _reward;
 
     public int PickCount => _reward.PickCount;
 
     public int ChoiceCount => _reward.Choices.Length;
 
+    private readonly NotifiableList<CardChoiceOptionViewModel> _choices = [];
     public IReadOnlyNotifiableList<CardChoiceOptionViewModel> Choices => field ??= _choices.AsReadOnlyNotifiableList();
 
-    protected override void DisposeCore() => _choices.Clear();
+    #endregion
 }

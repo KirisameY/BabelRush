@@ -9,6 +9,7 @@ using BabelRushR.Core.GamePlay;
 using BabelRushR.Core.GamePlay.Overlays;
 using BabelRushR.Core.Loot;
 using BabelRushR.Core.Scenery;
+using BabelRushR.Mvvm.Infrastructure;
 using BabelRushR.Mvvm.ViewModels;
 
 using KirisameY.Registration.Data;
@@ -335,9 +336,9 @@ public class GamePlayViewModelTests
     }
 
     private static readonly PropertyInfo IsDisposedProperty =
-        typeof(BabelRushR.Mvvm.Infrastructure.ViewModelBase).GetProperty("IsDisposed", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        typeof(ViewModelBase).GetProperty("IsDisposed", BindingFlags.Instance | BindingFlags.NonPublic)!;
 
-    private static bool IsViewModelDisposed(BabelRushR.Mvvm.Infrastructure.ViewModelBase vm) =>
+    private static bool IsViewModelDisposed(ViewModelBase vm) =>
         (bool)IsDisposedProperty.GetValue(vm)!;
 
     /// <summary>

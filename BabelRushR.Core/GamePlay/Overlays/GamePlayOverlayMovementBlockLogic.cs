@@ -1,5 +1,3 @@
-using BabelRushR.Core.GamePlay;
-
 namespace BabelRushR.Core.GamePlay.Overlays;
 
 [GamePlayAttachedLogic]
@@ -9,8 +7,9 @@ public sealed class GamePlayOverlayMovementBlockLogic : IGamePlayAttachedLogic
 
     private sealed class Handler : IDisposable
     {
+        #region Construction & Lifetime
+
         private readonly IGamePlay _gamePlay;
-        private readonly Dictionary<IGamePlayOverlay, IDisposable> _blocks = [];
         private bool _disposed;
 
         public Handler(IGamePlay gamePlay)
@@ -30,6 +29,13 @@ public sealed class GamePlayOverlayMovementBlockLogic : IGamePlayAttachedLogic
                 handle.Dispose();
         }
 
+        #endregion
+
+
+        #region Event Handlers
+
+        private readonly Dictionary<IGamePlayOverlay, IDisposable> _blocks = [];
+
         private void OnOverlayOpened(GamePlayOverlayOpenedEvent e)
         {
             if (_disposed || e.Overlay.MovementBlockReason is not { } reason) return;
@@ -44,5 +50,7 @@ public sealed class GamePlayOverlayMovementBlockLogic : IGamePlayAttachedLogic
             if (_blocks.Remove(e.Overlay, out var handle))
                 handle.Dispose();
         }
+
+        #endregion
     }
 }
