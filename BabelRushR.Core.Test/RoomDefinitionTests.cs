@@ -82,15 +82,15 @@ public class RoomDefinitionTests
         Assert.Equal(-1.5, group.TriggerRangeOffset);
         Assert.Equal(2, group.Enemies.Count);
 
-        var slimeExpr = Assert.IsType<TypedEntityExpression>(group.Enemies[0].Entity);
+        var slimeExpr = Assert.IsType<DelayedRecordTypedEntityExpression>(group.Enemies[0].Entity);
         Assert.Equal(RegKey.From("pack", "slime"), slimeExpr.Id);
         Assert.Equal(5.0, group.Enemies[0].Offset);
 
-        var goblinExpr = Assert.IsType<TypedEntityExpression>(group.Enemies[1].Entity);
+        var goblinExpr = Assert.IsType<DelayedRecordTypedEntityExpression>(group.Enemies[1].Entity);
         Assert.Equal(RegKey.From("other", "goblin"), goblinExpr.Id);
         Assert.Equal(8.0, group.Enemies[1].Offset);
 
-        var soloExpr = Assert.IsType<TypedEntityExpression>(recordRoom.Contents[1].Object);
+        var soloExpr = Assert.IsType<DelayedRecordTypedEntityExpression>(recordRoom.Contents[1].Object);
         Assert.Equal(RegKey.From("pack", "chest"), soloExpr.Id);
         Assert.Equal(30.0, recordRoom.Contents[1].Offset);
     }
@@ -133,7 +133,7 @@ public class RoomDefinitionTests
         Assert.Equal(0.0, group.TriggerRangeOffset);
         var entry = Assert.Single(group.Enemies);
         Assert.Equal(3.0, entry.Offset);
-        Assert.Equal(RegKey.From("pack", "slime"), Assert.IsType<TypedEntityExpression>(entry.Entity).Id);
+        Assert.Equal(RegKey.From("pack", "slime"), Assert.IsType<DelayedRecordTypedEntityExpression>(entry.Entity).Id);
 
         // 也確認未填可選欄位的 EnemyGroupExpression 實例化時採用預設偏移與範圍。
         var runtimeGroup = new EnemyGroupExpression([new(new StubEntityExpression(), 3.0)]);

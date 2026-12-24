@@ -4,18 +4,18 @@ using KirisameY.Registration.Data;
 
 namespace BabelRushR.Core.Entity;
 
-public abstract class TypedEntityExpression : IEntityExpression
+public abstract record TypedEntityExpression : IEntityExpression
 {
     protected abstract IEntityType EntityType { get; }
     public IEnumerable<EntityPlacement> CreateEntities() => [new(EntityType.CreateEntity(), 0)];
 }
 
-public sealed class RecordTypedEntityExpression(IEntityType type) : TypedEntityExpression
+public sealed record RecordTypedEntityExpression(IEntityType Type) : TypedEntityExpression
 {
-    protected override IEntityType EntityType => type;
+    protected override IEntityType EntityType => Type;
 }
 
-public sealed class DelayedRecordTypedEntityExpression(RegKey typeID) : TypedEntityExpression
+public sealed record DelayedRecordTypedEntityExpression(RegKey Id) : TypedEntityExpression
 {
-    protected override IEntityType EntityType => Types.EntityType.Registry[typeID];
+    protected override IEntityType EntityType => Types.EntityType.Registry[Id];
 }
