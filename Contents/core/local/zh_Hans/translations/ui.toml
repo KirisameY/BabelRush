@@ -39,3 +39,13 @@ elapsed_time = "用时：{0} 秒"
 restart = "再来一局"
 restart_same_seed = "同种子重试"
 return_to_menu = "返回主界面"
+
+[ui.battle_settlement]
+title = "战斗结算"
+skip = "跳过"
+skip_all = "跳过"
+card_choice_title = "选择卡牌"
+card_choice_entry_single = "选择卡牌"
+card_choice_entry_multi = "选择卡牌（可选 {0} 张）"
+card_choice_prompt_single = "选择 1 张卡牌加入牌组"
+card_choice_prompt_multi = "还可选择 {0} 张卡牌加入牌组"

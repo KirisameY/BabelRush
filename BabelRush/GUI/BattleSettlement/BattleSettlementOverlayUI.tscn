@@ -1,0 +1,70 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://GUI/BattleSettlement/BattleSettlementOverlayUI.cs" id="1_overlay"]
+
+[node name="BattleSettlementOverlayUI" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_overlay")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.06, 0.07, 0.1, 0.72)
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="OverviewPanel" type="PanelContainer" parent="Center"]
+custom_minimum_size = Vector2(420, 320)
+layout_mode = 2
+
+[node name="Margin" type="MarginContainer" parent="Center/OverviewPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 28
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 28
+theme_override_constants/margin_bottom = 24
+
+[node name="Content" type="VBoxContainer" parent="Center/OverviewPanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="TitleLabel" type="Label" parent="Center/OverviewPanel/Margin/Content"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 28
+text = "core:ui.battle_settlement.title"
+horizontal_alignment = 1
+
+[node name="RewardScroll" type="ScrollContainer" parent="Center/OverviewPanel/Margin/Content"]
+custom_minimum_size = Vector2(0, 180)
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="RewardList" type="VBoxContainer" parent="Center/OverviewPanel/Margin/Content/RewardScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 10
+
+[node name="SkipAllButton" type="Button" parent="Center/OverviewPanel/Margin/Content"]
+custom_minimum_size = Vector2(0, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "core:ui.battle_settlement.skip_all"
+
+[node name="SubScreenHost" type="CenterContainer" parent="Center"]
+visible = false
+layout_mode = 2

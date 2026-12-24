@@ -1,0 +1,14 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://GUI/BattleSettlement/SubScreens/CardChoiceOptionUI.cs" id="1_option"]
+[ext_resource type="PackedScene" uid="uid://ddw1c2cuwq1et" path="res://GUI/Cards/CardUI.tscn" id="2_cardui"]
+
+[node name="CardChoiceOptionUI" type="MarginContainer"]
+theme_override_constants/margin_left = 4
+theme_override_constants/margin_top = 4
+theme_override_constants/margin_right = 4
+theme_override_constants/margin_bottom = 4
+script = ExtResource("1_option")
+
+[node name="CardUI" parent="." instance=ExtResource("2_cardui")]
+layout_mode = 2

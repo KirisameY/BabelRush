@@ -55,7 +55,7 @@ offset_left = 15.0
 offset_top = 11.0
 offset_right = 15.0
 offset_bottom = 11.0
-mouse_filter = 0
+mouse_filter = 2
 
 [node name="Actions" parent="." unique_id=2075893427 instance=ExtResource("3_3g3dy")]
 layout_mode = 0

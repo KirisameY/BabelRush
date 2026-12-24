@@ -39,3 +39,13 @@ elapsed_time = "Time: {0}s"
 restart = "Play Again"
 restart_same_seed = "Retry Seed"
 return_to_menu = "Main Menu"
+
+[ui.battle_settlement]
+title = "Battle Rewards"
+skip = "Skip"
+skip_all = "Skip"
+card_choice_title = "Choose a Card"
+card_choice_entry_single = "Choose a Card"
+card_choice_entry_multi = "Choose Cards ({0} left)"
+card_choice_prompt_single = "Choose 1 card to add to your deck"
+card_choice_prompt_multi = "Choose {0} more cards to add to your deck"

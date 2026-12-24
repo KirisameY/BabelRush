@@ -43,3 +43,15 @@ script = ExtResource("2_sceneui")
 
 [node name="Camera" parent="." unique_id=1031716273 instance=ExtResource("4_scenecamera")]
 FollowOffset = Vector2(256, 0)
+
+[node name="Overlay" type="CanvasLayer" parent="."]
+layer = 10
+
+[node name="OverlayHost" type="Control" parent="Overlay"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2

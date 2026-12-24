@@ -12,6 +12,8 @@
 │  节点脚本：GamePlayUI / SceneUI / SceneObjectUI / EntityUI / CardUI  │
 │           HandCardsUI（含 Presentation 分部）                        │
 │  多态视图：SceneObjectViews.Dispatch（TypeDispatch）                 │
+│           GamePlayOverlayViews.Dispatch（BattleSettlementOverlayUI） │
+│           BattleRewardViews（EntryDispatch / DetailDispatch）        │
 │  资产加载：AssetLoader / PckDataLoader / I18nDataLoader              │
 │  绑定：DataBinding.Binder，VM ──► 节点属性 / 集合 / 事件             │
 └──────────────────────────────────┬───────────────────────────────────┘
@@ -368,7 +370,8 @@ AppViewModel（不拥有 IApp）
 - **主入口场景与页面分发（`Main` & `ScreenViews`）**（[Main.cs](../BabelRush/Main.cs)、[ScreenViews.cs](../BabelRush/GUI/ScreenViews.cs)）：
   - `project.godot` 设 `run/main_scene="res://Main.tscn"`。`Main` 仅持有 `CommonApp(new MainMenuAppState())`、`AppViewModel`、单向属性绑定 `_appViewModel.CurrentScreen → CurrentScreen` 与 `QuitRequested` 事件绑定，并在 `_Process(double delta)` 中统一驱动 `_appViewModel.Update(delta)`。
   - `ScreenViews` 标注 `[DispatchContainer]`，声明 `TypeDispatch<IScreenViewModel, Node>` 将 `MainMenuViewModel`、`GameStartSelectionViewModel`、`GamePlayViewModel`、`GamePlaySettlementViewModel` 分别映射到 `MainMenuUI`（[MainMenuUI.cs](../BabelRush/GUI/Menu/MainMenuUI.cs)）、`CharacterSelectUI`（[CharacterSelectUI.cs](../BabelRush/GUI/Menu/CharacterSelectUI.cs)，子组件为 [CharacterOptionButtonUI.cs](../BabelRush/GUI/Menu/Components/CharacterOptionButtonUI.cs) 与 [CharacterDetailUI.cs](../BabelRush/GUI/Menu/Components/CharacterDetailUI.cs)）、`GamePlayUI`（[GamePlayUI.cs](../BabelRush/GUI/GamePlayUI.cs)）与 `GamePlaySettlementUI`（[GamePlaySettlementUI.cs](../BabelRush/GUI/Menu/GamePlaySettlementUI.cs)）；全部页面按钮信号均经 `DataBinding.Binder.BindEvent` 直接绑定到各自 VM 的命令方法。
-  - `GamePlayUI` 不再自行驱动 `_Process`，右上角 `AbandonButton` 点击直接绑定 `GamePlayViewModel.Abandon()`（绑定时显示、解绑时隐藏）。
+  - `GamePlayUI` 不再自行驱动 `_Process`，右上角 `AbandonButton` 点击直接绑定 `GamePlayViewModel.Abandon()`（绑定时显示、解绑时隐藏），并挂载独立 `Overlay`（`CanvasLayer`，`layer = 10`）与 `OverlayHost`，将 `GamePlayViewModel.CurrentOverlay` 经 `GamePlayOverlayViews.Dispatch`（[GamePlayOverlayViews.cs](../BabelRush/GUI/GamePlayOverlayViews.cs)）动态挂载/卸载（切空或 `Unbind()` 时 `RemoveChild` + `QueueFree`）。
+  - `BattleSettlementOverlayUI`（[BattleSettlementOverlayUI.cs](../BabelRush/GUI/BattleSettlement/BattleSettlementOverlayUI.cs)）以全屏半透明遮罩阻断下方手牌与场景点击，并通过 `BattleRewardViews`（[BattleRewardViews.cs](../BabelRush/GUI/BattleSettlement/BattleRewardViews.cs)）的 `EntryDispatch` / `DetailDispatch` 在总览列表与多态奖励子界面间切换：子视图（如 `CardChoiceRewardUI` + `CardChoiceOptionUI`）的「跳过」保留奖励并返回总览，总览底部的「跳过」调用 `SkipAll()` 放弃全部未选奖励并关闭叠加层。`CardUI.tscn` 的 `Cost` 节点保持 `mouse_filter = 2` 以免拦截卡面点击。
   - `Main._ExitTree()` 严格按 **解除 `_binds` → `CurrentScreen = null`（触发旧视图 `RemoveChild`/`QueueFree` 与 `_ExitTree` 解绑）→ `_appViewModel.Dispose()` → `_app.Dispose()`** 顺序回收。
 - `PckDataLoader`（`[AutoContentsLoader("/assets.pck")]`）：因 Godot `ProjectSettings.LoadResourcePack` 不支持直接从内存流加载，会先将流写入 Godot 临时文件再挂载。
 - `I18nDataLoader`（`[AutoContentsLoader("/local")]`）：按 locale 子目录扫描 `translations/*.toml`（经 `TranslationLoader` 拍平后以 `<pack>:<key>` 注入 `TranslationServer`）与 `redirections/*.toml`（经 `L10nAssetRedirectionLoader` 写入 `AssetLoader` 重定向表）。
@@ -376,7 +379,7 @@ AppViewModel（不拥有 IApp）
 
 ### 5. 开发期测试场景
 
-- `BabelRush/Test/TestGamePlay.tscn`：依赖 `BabelRushSceneTree` 前置完成内容包加载与 `DispatchManager.Initialize()`；在 `_Ready()` 中创建挂载 `ConstantEntityBehaviorTypes.PlayerAdvance` 的玩家实体、前方 `600` 处的演示 `ActionGraphBehaviorType` 敌人及 `EnemyEncounterTriggerObject`（`range: 200.0`）并绑定 `GamePlayUI`（展示「前进 + 镜头跟随 → 遇敌停步 → 击杀续行」），提供按 `RegKey` 加牌与清空手牌测试按钮；在自身 `_Process` 中驱动 `_viewModel.Update(delta)`，并在 `_ExitTree()` 中先置空 `GamePlayUI.ViewModel` 再依次释放 VM 与 GamePlay。
+- `BabelRush/Test/TestGamePlay.tscn`：依赖 `BabelRushSceneTree` 前置完成内容包加载与 `DispatchManager.Initialize()`；在 `_Ready()` 中创建挂载 `ConstantEntityBehaviorTypes.PlayerAdvance` 的玩家实体、前方演示 `ActionGraphBehaviorType` 敌人及 `EnemyEncounterTriggerObject` 并绑定 `GamePlayUI`（展示「前进 + 镜头跟随 → 遇敌停步 → 击杀弹出战后结算叠加层 → 选牌/跳过/续行」），通过测试专用 `DemoCardChoiceLootTable` 在 `BattleStartedEvent` 挂入 3 选 1 与 3 选 2 两份卡牌奖励，提供按 `RegKey` 加牌与清空手牌测试按钮；在自身 `_Process` 中驱动 `_viewModel.Update(delta)`，并在 `_ExitTree()` 中先置空 `GamePlayUI.ViewModel` 再依次释放 VM 与 GamePlay。
 - `BabelRush/Test/TestCard.tscn`：独立调参验证 `CardUI` 与 `CardActionUI` 的试验场。
 
 ---
@@ -393,6 +396,8 @@ AppViewModel（不拥有 IApp）
    敌人首次加入 `BattleSide.Enemy` → 落定列表与 `IsInBattle = true` → 发布 `BattleUnitJoinedEvent` → 发布 `BattleStartedEvent`。最后一个敌人离场或死亡移除时反向触发 `BattleUnitLeftEvent` → `BattleEndedEvent`。
 5. **页面切换与单局结束结算**：
    `MainMenuUI` / `CharacterSelectUI` / `GamePlayUI` / `GamePlaySettlementUI` 按钮点击 → 经 `BindingBridge` 调用各自 VM 命令 → 驱动对应 `IAppState` 调用 `IApp.TransitionTo(...)`（单局结束则经 `RequestFinish` 在 `Update` 帧末触发 `IGamePlay.Finishing`，再由 `GamePlayAppState` 切向 `GamePlaySettlementAppState`）→ `AppViewModel.CurrentScreen` 经 `AppStateViewModels.Dispatch` 通知 `Main` 卸载旧视图并经 `ScreenViews.Dispatch` 挂载新视图 → `AppViewModel` 释放旧页面 VM → `CommonApp` 发布 `AppStateChangedEvent` 并释放旧状态（含旧 `IGamePlay`）。
+6. **战斗结算与局内叠加层**：
+   战斗以 `Victory` 结束且有掉落表时，`Battle` 经 `Defer` 在帧末触发 `BattleSettlement.OpenSettlement`（`CardChoiceLootTable` 即场创建 `ICard` 实例封装为 `CardChoiceReward`）→ `gamePlay.Overlays.TryOpen(BattleSettlement)` 压栈并发布 `GamePlayOverlayOpenedEvent`（由 `GamePlayOverlayMovementBlockLogic` 阻挡玩家移动）→ `GamePlayViewModel.CurrentOverlay` 经 `GamePlayOverlayViewModels.Dispatch` 创建 `BattleSettlementViewModel` → `GamePlayUI` 经 `GamePlayOverlayViews.Dispatch` 挂载 `BattleSettlementOverlayUI` → 玩家在总览与 `BattleRewardViews.DetailDispatch` 子界面间领取（多选替换保持在子界面）、子视图跳过回总览或总览 `SkipAll()` 清空 → `Overlays.TryClose` 解除移动阻挡、卸载 UI 并释放 VM。
 
 ---
 
@@ -400,7 +405,7 @@ AppViewModel（不拥有 IApp）
 
 | 位置 | 当前现状 |
 | --- | --- |
-| `Battle` / `BattleSettlement` 的 Mvvm / UI | Core 已有 `Battle`、`BattleSettlement` 与全部战斗/结算事件，尚未建立对应 ViewModel 及 UI 节点 |
+| `Battle` 的 Mvvm / UI | Core 已有 `Battle` 与全部战斗事件，尚未建立对应阵营/战斗状态 ViewModel 及 UI 节点（`BattleSettlement` 已通过局内叠加层接入） |
 | `ILevel` 的 Mvvm / UI | Core 已有 `ILevel` / `LevelMap` / `IRoomDefinition` / `ILevelDefinition` 及房间进出与进度推进；尚无 `LevelViewModel` 与地图节点 UI |
 | 关卡与房间内容数据 | `LevelDefinition.Registry` 只有 `PlaceHolderLevelDefinition`，关卡生成器与实装房间定义尚未实现 |
 | `HealthBar` 护盾/格挡显示 | `HealthBarViewModel` 已暴露 `Shield`、`ShieldRatio`、`Block`，`HealthBar.cs` 目前仅绑定 `MaxHP` 与 `HP` |

@@ -8,6 +8,8 @@ using BabelRushR.Mvvm.ViewModels;
 
 using Godot;
 
+using JetBrains.Annotations;
+
 using KirisameY.BindingBridge;
 
 namespace BabelRushR.Game.GUI;
@@ -34,6 +36,7 @@ public partial class GamePlayUI : Node
     private Label TimeLabel => field ??= GetNode<Label>("HUD/TimeLabel");
     private Label DeltaTimeLabel => field ??= GetNode<Label>("HUD/DeltaTimeLabel");
     private Button AbandonButton => field ??= GetNode<Button>("HUD/AbandonButton");
+    private Control OverlayHost => field ??= GetNode<Control>("Overlay/OverlayHost");
 
     #endregion
 
@@ -41,6 +44,18 @@ public partial class GamePlayUI : Node
     #region Binding
 
     private readonly List<IBindHandle> _binds = [];
+    private Control? _currentOverlayView;
+
+    private IGamePlayOverlayViewModel? CurrentOverlay
+    {
+        get;
+        [UsedImplicitly] set
+        {
+            if (ReferenceEquals(field, value)) return;
+            field = value;
+            MountOverlay(value);
+        }
+    }
 
     public GamePlayViewModel? ViewModel
     {
@@ -61,6 +76,7 @@ public partial class GamePlayUI : Node
         if (ViewModel is not { } viewModel)
         {
             AbandonButton.Visible = false;
+            CurrentOverlay        = null;
             return;
         }
 
@@ -86,6 +102,9 @@ public partial class GamePlayUI : Node
             // 玩家状态整局不变，但手牌集合会持续增删；HandCardsUI 自己再对 Cards 做集合绑定。
             DataBinding.Binder.BindPropertyOneWay(
                 viewModel, vm => vm.CardDeck, this, ui => ui.HandCardsUI.ViewModel!
+            ),
+            DataBinding.Binder.BindPropertyOneWay(
+                viewModel, vm => vm.CurrentOverlay, this, ui => ui.CurrentOverlay
             )
         );
     }
@@ -94,7 +113,24 @@ public partial class GamePlayUI : Node
     {
         _binds.ForEach(b => b.Dispose());
         _binds.Clear();
+        CurrentOverlay = null;
         GetNodeOrNull<SceneCamera>("Camera")?.ResetSnap();
+    }
+
+    private void MountOverlay(IGamePlayOverlayViewModel? overlay)
+    {
+        if (_currentOverlayView is { } oldView)
+        {
+            _currentOverlayView = null;
+            if (oldView.GetParent() == OverlayHost) OverlayHost.RemoveChild(oldView);
+            oldView.QueueFree();
+        }
+
+        if (overlay is null) return;
+
+        var nextView = GamePlayOverlayViews.Dispatch.Create(overlay);
+        _currentOverlayView = nextView;
+        OverlayHost.AddChild(nextView);
     }
 
     #endregion

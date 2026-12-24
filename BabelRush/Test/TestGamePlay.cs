@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 using BabelRushR.Core.Battle;
 using BabelRushR.Core.Card.Operations;
@@ -10,6 +11,7 @@ using BabelRushR.Core.Entity.Types;
 using BabelRushR.Core.EntityAction;
 using BabelRushR.Core.EntityAction.Types;
 using BabelRushR.Core.GamePlay;
+using BabelRushR.Core.Loot;
 using BabelRushR.Game.GUI;
 using BabelRushR.Mvvm.ViewModels;
 
@@ -47,6 +49,8 @@ public partial class TestGamePlay : Node
         _viewModel            = new GamePlayViewModel(_gamePlay);
         _gamePlayUI           = GetNode<GamePlayUI>("GamePlayUI");
         _gamePlayUI.ViewModel = _viewModel;
+        _gamePlay.EventBus.Subscribe<BattleStartedEvent>(_ =>
+            _gamePlay.Battle.AddLootTable(new DemoCardChoiceLootTable()));
 
         AddCardButton.Pressed   += AddCard;
         ClearHandButton.Pressed += ClearHand;
@@ -118,6 +122,20 @@ public partial class TestGamePlay : Node
         for (int i = c - 1; i >= 0; i--)
         {
             _gamePlay?.PlayerState.CardDeck.RemoveCard(CardPile.Hand, i, out _);
+        }
+    }
+
+    private sealed class DemoCardChoiceLootTable : ILootTable
+    {
+        public RegKey ID => RegKey.From("core", "demo_battle_rewards");
+
+        public IEnumerable<IReward> GenerateRewards(IGamePlay gamePlay)
+        {
+            var strike = CardType.Registry.TryGetValue(RegKey.From("babelrush", "strike"), out var found)
+                ? found
+                : PlaceHolderCardType.Instance;
+            yield return new CardChoiceReward([strike.CreateCard(), strike.CreateCard(), PlaceHolderCardType.Instance.CreateCard()], 1);
+            yield return new CardChoiceReward([strike.CreateCard(), PlaceHolderCardType.Instance.CreateCard(), strike.CreateCard()], 2);
         }
     }
 }
