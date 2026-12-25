@@ -71,7 +71,7 @@ public sealed class BattleSettlement(IGamePlay gamePlay) : ObservableObject, IGa
     #region Overlay & Lifecycle
 
     public static readonly RegKey MovementBlockReason = RegKey.From("core", "battle_settlement");
-    RegKey? IGamePlayOverlay.MovementBlockReason => MovementBlockReason;
+    RegKey IGamePlayOverlay.MovementBlockReason => MovementBlockReason;
 
     internal void Schedule(ImmutableArray<ILootTable> lootTables)
     {

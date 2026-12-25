@@ -41,6 +41,7 @@ public sealed class GamePlayOverlayMovementBlockLogic : IGamePlayAttachedLogic
             if (_disposed || e.Overlay.MovementBlockReason is not { } reason) return;
             if (_blocks.ContainsKey(e.Overlay)) return;
 
+            // ReSharper disable once NotDisposedResource
             _blocks[e.Overlay] = _gamePlay.PlayerState.Movement.Block(reason);
         }
 

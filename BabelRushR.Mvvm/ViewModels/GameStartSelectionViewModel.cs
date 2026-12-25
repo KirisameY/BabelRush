@@ -69,7 +69,7 @@ public sealed class GameStartSelectionViewModel : ViewModelBase, IScreenViewMode
     public string SeedText
     {
         get;
-        set => SetProperty(ref field, value ?? string.Empty);
+        set => SetProperty(ref field, value);
     } = string.Empty;
 
     public void SetSeedText(string text) => SeedText = text;
