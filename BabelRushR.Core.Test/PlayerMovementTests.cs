@@ -224,7 +224,7 @@ public class PlayerMovementTests
         using var game = NewAdvanceGame(moveSpeed: 100.0);
         var pc = game.PlayerState.PCEntity;
         var enemy = new TestEntity(maxHP: 10) { Position = 100.0 };
-        var trigger = new EnemyEncounterTriggerObject([enemy], range: 10.0, [lootKey]) { Position = 100.0 };
+        var trigger = new EnemyEncounterTriggerObject([enemy], range: 10.0, [LootTable.Registry[lootKey]]) { Position = 100.0 };
         game.Scene.AddObject(enemy);
         game.Scene.AddObject(trigger);
 

@@ -3,6 +3,7 @@ using BabelRushR.Core.Card.Operations;
 using BabelRushR.Core.Card.Pools;
 using BabelRushR.Core.Card.Types;
 using BabelRushR.Core.Common.Serializing;
+using BabelRushR.Core.Entity;
 using BabelRushR.Core.GamePlay;
 using BabelRushR.Core.Loot;
 using BabelRushR.Core.Scenery;
@@ -58,26 +59,79 @@ public class LootAndBattleSettlementTests
     }
 
     [Fact]
-    public void EnemyGroupExpression_Deserializes_LootTables_As_Single_Array_Or_Omitted()
+    public void EnemyGroupExpression_Deserializes_LootTable_Or_Omitted()
     {
         var options = SerializingOptions.WithDefaultNamespace("pack");
 
-        var single = Assert.IsType<EnemyGroupExpression>(TomlSerializer.Deserialize<BabelRushR.Core.Scenery.Objects.ISceneObjectExpression>("""
+        var inline = Assert.IsType<EnemyGroupExpression>(TomlSerializer.Deserialize<BabelRushR.Core.Scenery.Objects.ISceneObjectExpression>("""
             type = "enemy_group"
-            loot_tables = "drop_a"
+            loot_table = { "$type" = "id", id = "drop_a" }
             """, options));
-        Assert.Equal([RegKey.From("pack", "drop_a")], single.LootTables);
+        Assert.Equal(RegKey.From("pack", "drop_a"), Assert.IsType<DelayedRecordLootTableExpression>(inline.LootTable).Id);
 
-        var multi = Assert.IsType<EnemyGroupExpression>(TomlSerializer.Deserialize<BabelRushR.Core.Scenery.Objects.ISceneObjectExpression>("""
+        var table = Assert.IsType<EnemyGroupExpression>(TomlSerializer.Deserialize<BabelRushR.Core.Scenery.Objects.ISceneObjectExpression>("""
             type = "enemy_group"
-            loot_tables = ["drop_a", "other:drop_b"]
+
+            [loot_table]
+            "$type" = "id"
+            id = "other:drop_b"
             """, options));
-        Assert.Equal([RegKey.From("pack", "drop_a"), RegKey.From("other", "drop_b")], multi.LootTables);
+        Assert.Equal(RegKey.From("other", "drop_b"), Assert.IsType<DelayedRecordLootTableExpression>(table.LootTable).Id);
 
         var omitted = Assert.IsType<EnemyGroupExpression>(TomlSerializer.Deserialize<BabelRushR.Core.Scenery.Objects.ISceneObjectExpression>("""
             type = "enemy_group"
             """, options));
-        Assert.Empty(omitted.LootTables);
+        Assert.Null(omitted.LootTable);
+
+        Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<BabelRushR.Core.Scenery.Objects.ISceneObjectExpression>("""
+            type = "enemy_group"
+            loot_table = "drop_a"
+            """, options));
+
+        Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<BabelRushR.Core.Scenery.Objects.ISceneObjectExpression>("""
+            type = "enemy_group"
+            loot_table = { id = "drop_a" }
+            """, options));
+    }
+
+    [Fact]
+    public void LootTableExpressions_Resolve_Direct_Delayed_Missing_And_Expand_Into_Trigger()
+    {
+        using var _loot = RegistryTestAccessor.IsolateEntries(LootTable.Registry);
+        var directKey = Key("expr_direct");
+        var delayedKey = Key("expr_delayed");
+        var missingKey = Key("expr_missing");
+        var directTable = new CardChoiceLootTable(directKey, Key("pool"));
+        var delayedTable = new CardChoiceLootTable(delayedKey, Key("pool"));
+
+        RegistryTestAccessor.SetEntry(LootTable.Registry, delayedKey, delayedTable);
+        using var _freezeLoot = RegistryTestAccessor.FreezeTemporarily(LootTable.Registry);
+
+        var directExpr = new RecordLootTableExpression(directTable);
+        var delayedExpr = new DelayedRecordLootTableExpression(delayedKey);
+        var missingExpr = new DelayedRecordLootTableExpression(missingKey);
+
+        Assert.Equal([directTable], directExpr.GetLootTables());
+        Assert.Equal([delayedTable], delayedExpr.GetLootTables());
+        Assert.Equal([PlaceHolderLootTable.Instance], missingExpr.GetLootTables());
+
+        var directGroup = new EnemyGroupExpression([new(new StubEntityExpression(), 0)], directExpr);
+        var directTrigger = Assert.IsType<EnemyEncounterTriggerObject>(directGroup.CreateObjects().Last().Object);
+        Assert.Equal([directTable], directTrigger.LootTables);
+
+        var delayedGroup = new EnemyGroupExpression([new(new StubEntityExpression(), 0)], delayedExpr);
+        var delayedTrigger = Assert.IsType<EnemyEncounterTriggerObject>(delayedGroup.CreateObjects().Last().Object);
+        Assert.Equal([delayedTable], delayedTrigger.LootTables);
+
+        var multiGroup = new EnemyGroupExpression(
+            [new(new StubEntityExpression(), 0)],
+            new MultiLootTableTestExpression(missingTable: PlaceHolderLootTable.Instance, extra: directTable));
+        var multiTrigger = Assert.IsType<EnemyEncounterTriggerObject>(multiGroup.CreateObjects().Last().Object);
+        Assert.Equal([PlaceHolderLootTable.Instance, directTable], multiTrigger.LootTables);
+
+        var emptyGroup = new EnemyGroupExpression([new(new StubEntityExpression(), 0)]);
+        var emptyTrigger = Assert.IsType<EnemyEncounterTriggerObject>(emptyGroup.CreateObjects().Last().Object);
+        Assert.Empty(emptyTrigger.LootTables);
     }
 
     [Fact]
@@ -144,8 +198,8 @@ public class LootAndBattleSettlementTests
 
         var enemyA = new TestEntity(maxHP: 5) { Position = 5 };
         var enemyB = new TestEntity(maxHP: 5) { Position = 5 };
-        var triggerA = new EnemyEncounterTriggerObject([enemyA], range: 2, [lootAKey]) { Position = 5 };
-        var triggerB = new EnemyEncounterTriggerObject([enemyB], range: 2, [lootBKey]) { Position = 5 };
+        var triggerA = new EnemyEncounterTriggerObject([enemyA], range: 2, [LootTable.Registry[lootAKey]]) { Position = 5 };
+        var triggerB = new EnemyEncounterTriggerObject([enemyB], range: 2, [LootTable.Registry[lootBKey]]) { Position = 5 };
         gamePlay.Scene.AddObject(enemyA);
         gamePlay.Scene.AddObject(enemyB);
         gamePlay.Scene.AddObject(triggerA);
@@ -392,5 +446,15 @@ public class LootAndBattleSettlementTests
         Assert.False(gamePlay.BattleSettlement.IsActive);
         Assert.Empty(gamePlay.BattleSettlement.PendingRewards);
         Assert.Equal(1, completedCount);
+    }
+
+    private sealed class StubEntityExpression : IEntityExpression
+    {
+        public IEnumerable<EntityPlacement> CreateEntities() => [new(new TestEntity(maxHP: 5), 0)];
+    }
+
+    private sealed class MultiLootTableTestExpression(ILootTable missingTable, ILootTable extra) : ILootTableExpression
+    {
+        public IEnumerable<ILootTable> GetLootTables() => [missingTable, extra];
     }
 }

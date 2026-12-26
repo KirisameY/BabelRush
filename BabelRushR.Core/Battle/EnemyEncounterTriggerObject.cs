@@ -4,14 +4,12 @@ using BabelRushR.Core.Entity;
 using BabelRushR.Core.Loot;
 using BabelRushR.Core.Scenery.Objects;
 
-using KirisameY.Registration.Data;
-
 namespace BabelRushR.Core.Battle;
 
 public sealed class EnemyEncounterTriggerObject(
     ImmutableArray<IEntity> enemies,
     double range = EnemyEncounterTriggerObject.DefaultRange,
-    ImmutableArray<RegKey> lootTableIds = default
+    ImmutableArray<ILootTable> lootTables = default
 ) : PlayerTriggerObject(range)
 {
     public const double DefaultRange = 48.0;
@@ -21,7 +19,7 @@ public sealed class EnemyEncounterTriggerObject(
 
     public ImmutableArray<IEntity> Enemies { get; } = enemies.IsDefault ? [] : enemies;
 
-    public ImmutableArray<RegKey> LootTableIds { get; } = lootTableIds.IsDefault ? [] : lootTableIds;
+    public ImmutableArray<ILootTable> LootTables { get; } = lootTables.IsDefault ? [] : lootTables;
 
     public override bool ShouldBeRemoved => _shouldBeRemoved;
 
@@ -32,9 +30,9 @@ public sealed class EnemyEncounterTriggerObject(
 
         if (Scene?.GamePlay is not { } gamePlay) return;
         if (gamePlay.Battle.TryJoinBattle(Enemies.Where(e => e.IsAlive && e.Scene == Scene), BattleSide.Enemy)
-            && LootTableIds.Length > 0)
+            && LootTables.Length > 0)
         {
-            gamePlay.Battle.AddLootTables(LootTableIds.Select(static id => LootTable.Registry[id]));
+            gamePlay.Battle.AddLootTables(LootTables);
         }
     }
 }

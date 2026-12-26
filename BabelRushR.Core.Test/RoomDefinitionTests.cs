@@ -50,21 +50,21 @@ public class RoomDefinitionTests
                             offset = 5.0
 
                             [contents.object.enemies.entity]
-                            type = "entity"
+                            type = "id"
                             id = "slime"
 
                             [[contents.object.enemies]]
                             offset = 8.0
 
                             [contents.object.enemies.entity]
-                            type = "entity"
+                            type = "id"
                             id = "other:goblin"
 
                             [[contents]]
                             offset = 30.0
 
                             [contents.object]
-                            type = "entity"
+                            type = "entity.id"
                             id = "chest"
                             """;
 
@@ -122,7 +122,7 @@ public class RoomDefinitionTests
                                         offset = 3.0
 
                                         [contents.object.enemies.entity]
-                                        type = "entity"
+                                        type = "id"
                                         id = "slime"
                                         """;
 
