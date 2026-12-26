@@ -49,8 +49,7 @@ public partial class TestGamePlay : Node
         _viewModel            = new GamePlayViewModel(_gamePlay);
         _gamePlayUI           = GetNode<GamePlayUI>("GamePlayUI");
         _gamePlayUI.ViewModel = _viewModel;
-        _gamePlay.EventBus.Subscribe<BattleStartedEvent>(_ =>
-            _gamePlay.Battle.AddLootTable(new DemoCardChoiceLootTable()));
+        // _gamePlay.EventBus.Subscribe<BattleStartedEvent>(_ => _gamePlay.Battle.AddLootTable(new DemoCardChoiceLootTable()));
 
         AddCardButton.Pressed   += AddCard;
         ClearHandButton.Pressed += ClearHand;
@@ -74,7 +73,13 @@ public partial class TestGamePlay : Node
         {
             var enemyType = new RecordEntityType(RegKey.From("core", "demo_enemy"), 20, demoGraph);
 
-            var enemyGroup = new EnemyGroupExpression([new(new RecordTypedEntityExpression(enemyType), 0)]);
+            var enemyGroup = new EnemyGroupExpression(
+                [new(new RecordTypedEntityExpression(enemyType), 0)],
+                new RecordLootTableExpression(
+                    new DemoCardChoiceLootTable(ConstantCardTypes.Strike),
+                    new DemoCardChoiceLootTable(ConstantCardTypes.Defense)
+                )
+            );
             var groupObjs = enemyGroup.CreateObjects();
             var pos = 1200;
             foreach (var (obj, offset) in groupObjs)
@@ -106,8 +111,8 @@ public partial class TestGamePlay : Node
         if (text.Length == 0) return;
 
         // 既能输入 "babelrush:strike"，也能只输入 "strike"：裸 key 按本测试包的命名空间补齐。
-        var id = RegKey.FromFull(text) ?? RegKey.From("babelrush", text);
-        if (!CardType.Registry.TryGetValue(id, out var cardType))
+        var id = text.WithDefaultNameSpace("babelrush");
+        if (id is null || !CardType.Registry.TryGetValue(id, out var cardType))
         {
             GD.PushWarning($"Card id not found: {id}");
             cardType = PlaceHolderCardType.Instance;
@@ -125,17 +130,14 @@ public partial class TestGamePlay : Node
         }
     }
 
-    private sealed class DemoCardChoiceLootTable : ILootTable
+    private sealed class DemoCardChoiceLootTable(ICardType cardType) : ILootTable
     {
         public RegKey ID => RegKey.From("core", "demo_battle_rewards");
 
         public IEnumerable<IReward> GenerateRewards(IGamePlay gamePlay)
         {
-            var strike = CardType.Registry.TryGetValue(RegKey.From("babelrush", "strike"), out var found)
-                ? found
-                : PlaceHolderCardType.Instance;
-            yield return new CardChoiceReward([strike.CreateCard(), strike.CreateCard(), PlaceHolderCardType.Instance.CreateCard()], 1);
-            yield return new CardChoiceReward([strike.CreateCard(), PlaceHolderCardType.Instance.CreateCard(), strike.CreateCard()], 2);
+            yield return new CardChoiceReward([cardType.CreateCard(), cardType.CreateCard(), PlaceHolderCardType.Instance.CreateCard()], 1);
+            yield return new CardChoiceReward([cardType.CreateCard(), PlaceHolderCardType.Instance.CreateCard(), cardType.CreateCard()], 2);
         }
     }
 }
