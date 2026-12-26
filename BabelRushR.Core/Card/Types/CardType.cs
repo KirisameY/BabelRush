@@ -21,5 +21,5 @@ public static class CardType
            .AddRegistrant(RegistryCreateUtils.ListDataRegistrant<ICardType>("/cards","card", c=>c.ID))
            .AddRegistrant(ConstantCardTypes.Registrant)
            .WithRegisterDoneEventSource(DataRegistrationManager.DoneSource)
-           .Build();
+           .BuildWithCodeRegistration();
 }

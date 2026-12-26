@@ -20,5 +20,5 @@ public static class EntityActionType
            .WithFallback(RegistryCreateUtils.CreateFallback(Fallback, Logger, "EntityActionType"))
            .AddRegistrant(ConstantEntityActionTypes.Registrant)
            .WithRegisterDoneEventSource(DataRegistrationManager.DoneSource)
-           .Build();
+           .BuildWithCodeRegistration();
 }

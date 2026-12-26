@@ -1,9 +1,11 @@
-﻿using System.Runtime.CompilerServices;
+﻿using System.Reflection;
+using System.Runtime.CompilerServices;
 
 using BabelRushR.Core.Common;
 using BabelRushR.Core.Contents;
 
 using KirisameY.Registration.Registering;
+using KirisameY.Registration.Registry;
 using KirisameY.Relinq.Extensions;
 
 using Zio;
@@ -25,6 +27,66 @@ public static class DataRegistrationManager
         AttributedTypeScanner.FindTypesWithAttribute<DataRegisterInitializeAttribute>()
                              .ForEach(type => RuntimeHelpers.RunClassConstructor(type.TypeHandle));
     }
+
+    #region Code Registration
+
+    private static readonly ConditionalWeakTable<object, object> _codeRegistrants = [];
+
+    internal static void AttachCodeRegistrant<T>(IEnumerableRegistry<T> registry, CodeRegistrant<T> registrant) =>
+        _codeRegistrants.AddOrUpdate(registry, registrant);
+
+    internal static CodeRegistrant<T> GetCodeRegistrant<T>(IEnumerableRegistry<T> registry)
+    {
+        if (_codeRegistrants.TryGetValue(registry, out var raw) && raw is CodeRegistrant<T> registrant)
+            return registrant;
+
+        throw new InvalidOperationException($"Registry of '{typeof(T).Name}' does not support code registration.");
+    }
+
+    internal static void RunCodeRegistrars(IEnumerable<Assembly>? assemblies = null)
+    {
+        var registrarTypes = AttributedTypeScanner.FindTypesWithAttribute<CodeDataRegistrarAttribute>(assemblies);
+        foreach (var type in registrarTypes)
+        {
+            AttributedTypeScanner.ValidateRegistrationType(type, typeof(ICodeDataRegistrar), "Code data registrar");
+        }
+
+        var context = new CodeRegistrationContext();
+        try
+        {
+            foreach (var type in registrarTypes)
+            {
+                InvokeRegistrar(type, context);
+            }
+        }
+        finally
+        {
+            context.Deactivate();
+        }
+    }
+
+    private static void InvokeRegistrar(Type registrarType, CodeRegistrationContext context)
+    {
+        try
+        {
+            var method = typeof(DataRegistrationManager)
+                        .GetMethod(nameof(InvokeRegistrarCore), BindingFlags.Static | BindingFlags.NonPublic)!
+                        .MakeGenericMethod(registrarType);
+            method.Invoke(null, [context]);
+        }
+        catch (TargetInvocationException ex)
+        {
+            throw new InvalidOperationException(
+                $"Failed to run code data registrar '{registrarType.FullName}'.",
+                ex.InnerException ?? ex);
+        }
+    }
+
+    private static void InvokeRegistrarCore<T>(CodeRegistrationContext context) where T : ICodeDataRegistrar =>
+        T.Register(context);
+
+    #endregion
+
 
     private static readonly List<DataRegistrant> _dataRegistrants = [];
 

@@ -4,6 +4,7 @@ using System.Reflection;
 
 using BabelRushR.Core.Common;
 using BabelRushR.Core.Common.Serializing;
+using BabelRushR.Core.Data;
 
 using JetBrains.Annotations;
 
@@ -223,6 +224,7 @@ public static class ContentsLoaderManager
             Logger.ZLogInformation($"Scanning content loaders...");
             RegisterAttributedLoaders();
             SerializingOptions.CollectOptions();
+            DataRegistrationManager.RunCodeRegistrars();
 
             // loading resources
             foreach (var (packPath, packFs, meta) in sortedPacks)

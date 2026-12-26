@@ -20,5 +20,5 @@ public static class CardPool
            .WithFallback(RegistryCreateUtils.CreateFallback(Fallback, Logger, "CardPool"))
            .AddRegistrant(RegistryCreateUtils.ListDataRegistrant<ICardPool>("/card_pools", "card_pool", p => p.ID))
            .WithRegisterDoneEventSource(DataRegistrationManager.DoneSource)
-           .Build();
+           .BuildWithCodeRegistration();
 }

@@ -20,5 +20,5 @@ public static class RoomDefinition
            .WithFallback(RegistryCreateUtils.CreateFallback(Fallback, Logger, "RoomDefinition"))
            .AddRegistrant(RegistryCreateUtils.ListDataRegistrant<IRoomDefinition>("/rooms", "room", r => r.ID))
            .WithRegisterDoneEventSource(DataRegistrationManager.DoneSource)
-           .Build();
+           .BuildWithCodeRegistration();
 }

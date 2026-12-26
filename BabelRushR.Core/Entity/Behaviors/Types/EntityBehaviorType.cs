@@ -21,5 +21,5 @@ public static class EntityBehaviorType
            .AddRegistrant(RegistryCreateUtils.ListDataRegistrant<IEntityBehaviorType>("/behaviors", "behavior", b => b.ID))
            .AddRegistrant(ConstantEntityBehaviorTypes.Registrant)
            .WithRegisterDoneEventSource(DataRegistrationManager.DoneSource)
-           .Build();
+           .BuildWithCodeRegistration();
 }

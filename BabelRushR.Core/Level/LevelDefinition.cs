@@ -19,5 +19,5 @@ public class LevelDefinition
         new RegistryBuilder<ILevelDefinition>()
            .WithFallback(RegistryCreateUtils.CreateFallback(Fallback, Logger, "LevelDefinition"))
            .WithRegisterDoneEventSource(DataRegistrationManager.DoneSource)
-           .Build();
+           .BuildWithCodeRegistration();
 }

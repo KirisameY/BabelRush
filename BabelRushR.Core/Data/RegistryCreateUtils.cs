@@ -1,5 +1,6 @@
 ﻿using KirisameY.Registration.Data;
 using KirisameY.Registration.Registering;
+using KirisameY.Registration.Registry;
 
 using Microsoft.Extensions.Logging;
 
@@ -25,4 +26,15 @@ public static class RegistryCreateUtils
 
     public static IRegistrant<T> ListDataRegistrant<T>(UPath path, string rootKey, Func<T, RegKey> idGetter) =>
         DataRegistrationManager.Attach(new ListedTomlDataRegistrant<T>(path, rootKey, idGetter));
+
+    extension<T>(RegistryBuilder<T> builder)
+    {
+        public IEnumerableRegistry<T> BuildWithCodeRegistration()
+        {
+            var registrant = new CodeRegistrant<T>();
+            var registry = builder.AddRegistrant(registrant).Build();
+            DataRegistrationManager.AttachCodeRegistrant(registry, registrant);
+            return registry;
+        }
+    }
 }

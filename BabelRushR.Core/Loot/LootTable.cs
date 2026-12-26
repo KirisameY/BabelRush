@@ -20,5 +20,5 @@ public static class LootTable
            .WithFallback(RegistryCreateUtils.CreateFallback(Fallback, Logger, "LootTable"))
            .AddRegistrant(RegistryCreateUtils.ListDataRegistrant<ILootTable>("/loot_tables", "loot_table", t => t.ID))
            .WithRegisterDoneEventSource(DataRegistrationManager.DoneSource)
-           .Build();
+           .BuildWithCodeRegistration();
 }

@@ -27,5 +27,5 @@ public class GameStartInfos
            .WithFallback(RegistryCreateUtils.CreateFallback(Fallback, Logger, nameof(GameStartInfo)))
            .AddRegistrant(RegistryCreateUtils.ListDataRegistrant<GameStartInfo>("/game_start", "game_start", s => s.ID))
            .WithRegisterDoneEventSource(DataRegistrationManager.DoneSource)
-           .Build();
+           .BuildWithCodeRegistration();
 }

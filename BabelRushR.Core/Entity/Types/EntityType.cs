@@ -21,5 +21,5 @@ public static class EntityType
            .AddRegistrant(RegistryCreateUtils.ListDataRegistrant<IEntityType>("/entities", "entity", c => c.ID))
            // .AddRegistrant(ConstantEntityTypes.Registrant)
            .WithRegisterDoneEventSource(DataRegistrationManager.DoneSource)
-           .Build();
+           .BuildWithCodeRegistration();
 }
