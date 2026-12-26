@@ -97,12 +97,19 @@ public class CommonEntityHealth(int maxHP) : ObservableObject, IEntityHealth
 - 需要按运行时类型多态构建 VM 或 View 时，在静态容器类上标注 `[DispatchContainer]` 并通过 `DispatchManager.Create<TSource, TResult>` 声明 `TypeDispatch`。
 - 所有注册必须在 `DispatchManager.Initialize()` 之前完成，初始化后会统一冻结；首次查询前未初始化会直接抛异常。
 
-### 4. TOML 多态标注
+### 4. 代码数据注册（`[CodeDataRegistrar]`）
+
+- 内容包或宿主通过代码向注册表写入条目的入口必须同时标注 `[CodeDataRegistrar]` 并实现 `ICodeDataRegistrar`（`static abstract void Register(CodeRegistrationContext)`），且只接受显式 `RegKey`（不隐式依赖包 ID）。
+- 可供代码注册的注册表统一使用 `RegistryBuilder<T>.BuildWithCodeRegistration()` 构建；不要为了暴露写入口给注册表类型额外新增第二套公开静态属性。
+- 不要缓存 `CodeRegistrationContext` 或 `context.Target(...)` 返回的 `IRegisterTarget<T>` 到注册阶段之外；阶段结束后两者都会立即失效并抛 `InvalidOperationException`。
+- 测试中**禁止**把 `[CodeDataRegistrar]` 直接标在 `BabelRushR.Core.Test` 顶层类型上（会被后续 `LoadPacks` 扫描到）；统一通过 `TestAssemblyBuilder` 生成独立程序集并隔离在 `PackAssemblyLoadContext` 中。
+
+### 5. TOML 多态标注
 
 - 在主项目（`BabelRushR.Core`）内为多态基类型/接口注册已知派生类型时，**优先在基类型/接口上标注 `[TomlDerivedType]`**。
 - `[TomlBaseType<TBase>]` 留给外部内容包或其他无法修改基类型声明的程序集使用；两者由 `SerializingOptions.CollectOptions()` 合并生效。
 
-### 5. Godot 节点层
+### 6. Godot 节点层
 
 - 依赖 `.tscn` 实例化的节点脚本构造函数一律 `private`，对外只暴露 `static New()`。
 - `ViewModel` setter 固定走 `if (IsInsideTree()) Rebind(); else Unbind();`。

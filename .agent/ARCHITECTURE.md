@@ -65,7 +65,7 @@
 | `EntityAction` / `Types` | 动作效果与模板注册表 | `IEntityAction`、`DelegateEntityAction`、`EntityActionContext`、`EntitySelfActionContext`、`EntityActionEntry`、`EntityActionType`、`ConstantEntityActionTypes` |
 | `Numeric` | 可修饰数值顺序与常用修饰器 | `CommonNumericModifyOrder`、`CommonBaseAdditionModifier`、`CommonLimitModifier` |
 | `Contents` | 内容包发现、依赖校验、DLL 加载与加载器派发 | `ContentsLoaderManager`、`IContentsLoader`、`PackMetaData`、`PackAssemblyLoadContext` |
-| `Data` | 数据注册表引导与 TOML 数据注册器 | `DataRegistrationManager`、`RegistryCreateUtils`、`TomlDataRegistrant` |
+| `Data` | 数据注册表引导、代码数据注册与 TOML 数据注册器 | `DataRegistrationManager`、`RegistryCreateUtils`、`CodeDataRegistrarAttribute`、`ICodeDataRegistrar`、`CodeRegistrationContext`、`TomlDataRegistrant` |
 
 ### 1. 更新循环（固定顺序）
 
@@ -247,13 +247,20 @@ KirisameY.EventBus.BaseEvent
   1. 枚举目录包（`SubFileSystem(..., disposeFileSystem: false)`）与 `.zip` 包（`ZipArchiveFileSystem`，扩展名不区分大小写）；
   2. 用 `SerializingOptions.DefaultBeforeInitialize` 读取 `/pack.toml`（缺失或 TOML 错误时记日志并跳过）；
   3. 校验依赖与版本并按依赖拓扑排序；
-  4. 按依赖顺序把包内 `/$assemblies/*.dll` 加载进各自隔离的 `PackAssemblyLoadContext`；
-  5. 解析 `LoadAfter` / `LoadBefore` 确定数据加载顺序；
-  6. 扫描 `[AutoContentsLoader]` 自动实例化并注册加载器，同时调用 `SerializingOptions.CollectOptions()`；
-  7. 按顺序对每个包匹配已注册路径执行 `loader.Load(packId, entry)`；
-  8. `finally` 统一释放所有包文件系统并按引用去重释放 `IDisposable` 加载器。
-- **数据注册表（`DataRegistrationManager`）**：内置 `[AutoContentsLoader("/data")]` 的 `DataLoader` 在创建时复用 `AttributedTypeScanner` 扫描 `[DataRegisterInitialize]` 并通过 `RuntimeHelpers.RunClassConstructor` 触发所有静态注册表初始化（当前含 `CardType`、`CardPool`、`LootTable`、`GameStartInfos`、`EntityType`、`EntityBehaviorType`、`EntityActionType`、`RoomDefinition`、`LevelDefinition`），在 `DataLoader.Dispose()` 时触发 `RegisterDone` 冻结注册表。
-- **TOML 反序列化配置收集（`SerializingOptions.CollectOptions()`）**：一次性扫描 `[TomlBaseType<TBase>("disc")]`、`[TomlConverterFor]` / `ICollectableConverter<TSelf>`（后者优先）、`[TomlTypeInfo]` + `ICollectableTypeInfo<TSelf>`。扫描复用 `AttributedTypeScanner`（只扫 Core 及直接引用 Core 的非动态程序集，按程序集名 → 类型全名稳定排序）。
+  4. 按依赖顺序把包内 `/$assemblies/*.dll` 加载进各自隔离的 `PackAssemblyLoadContext`（暴露只读 `PackId`）并记录 `packId → context` 映射；
+  5. 解析 `LoadAfter` / `LoadBefore` 确定包加载顺序，将本轮 `PackAssemblyLoadContext → 序号` 写入 `AttributedTypeScanner.SetPackLoadOrder(...)`（**不在 `finally` 清空**，以便加载结束后执行的 `DispatchManager.Initialize()` 与 `GamePlayAttachedLogicManager` 沿用同一包序）；
+  6. 扫描 `[AutoContentsLoader]` 自动实例化并注册加载器，调用 `SerializingOptions.CollectOptions()`，再调用 `DataRegistrationManager.RunCodeRegistrars()` 执行独立的代码数据注册阶段；
+  7. 按顺序对每个包匹配已注册路径执行 `loader.Load(packId, entry)`（纯文件加载阶段，如 `/data` 下的 TOML）；
+  8. `finally` 统一释放所有包文件系统并按引用去重释放 `IDisposable` 加载器（`DataLoader.Dispose()` 触发 `RegisterDone` 冻结注册表）。
+- **统一特性扫描与三层包序（`AttributedTypeScanner`）**（[AttributedTypeScanner.cs](../BabelRushR.Core/Common/AttributedTypeScanner.cs)）：
+  - 只扫描 Core 及直接引用 Core 的非动态程序集；当已设置本轮 `_packLoadOrder` 时，自动跳过不在顺序表中的旧 `PackAssemblyLoadContext`（防止同进程重复加载时残留上下文串扰）。
+  - 统一按三层排序：**Core 本体（第 0 层）→ 其他非内容包程序集（第 1 层）→ 本轮内容包程序集（第 2 层，按 `ResolveOrder` 包序）**，同层按「程序集名 → 类型全名」稳定排序。
+- **数据注册表与代码数据注册（`DataRegistrationManager`）**（[DataRegistrationManager.cs](../BabelRushR.Core/Data/DataRegistrationManager.cs)、[CodeDataRegistrar.cs](../BabelRushR.Core/Data/CodeDataRegistrar.cs)、[CodeRegistrationContext.cs](../BabelRushR.Core/Data/CodeRegistrationContext.cs)、[RegistryCreateUtils.cs](../BabelRushR.Core/Data/RegistryCreateUtils.cs)）：
+  - 内置 `[AutoContentsLoader("/data")]` 的 `DataLoader` 保持只负责 `/data` 文件加载；其 `Create()` 触发 `[DataRegisterInitialize]` 静态构造初始化全部注册表（当前含 `CardType`、`CardPool`、`LootTable`、`GameStartInfos`、`EntityType`、`EntityBehaviorType`、`EntityActionType`、`RoomDefinition`、`LevelDefinition`），`Dispose()` 触发 `RegisterDone` 冻结。
+  - 所有支持代码注册的注册表通过 `RegistryBuilder<T>.BuildWithCodeRegistration()` 挂接内部 `CodeRegistrant<T>`，并在 `DataRegistrationManager` 的 `ConditionalWeakTable` 中以 `IEnumerableRegistry<T>` 实例本身作为强类型键。上述 9 个内置注册表均已接入。
+  - `RunCodeRegistrars()` 在所有 `/data` 加载之前执行：按 `AttributedTypeScanner` 三层顺序扫描 `[CodeDataRegistrar]`（必须实现 `ICodeDataRegistrar`），传入单一作用域限定的 `CodeRegistrationContext`（仅接受 `RegKey`，提供 `Target`、`Register`、`Add`、`AddOrOverwrite`）。回调结束后上下文与缓存的 `ScopedRegisterTarget<T>` 立即失效，防止越界写入。
+  - 分层契约：**全部代码注册 → 全部 `/data` TOML 加载**。后加载包的代码可覆写前加载包的代码默认值，TOML 数据层可覆写代码默认值。
+- **TOML 反序列化配置收集（`SerializingOptions.CollectOptions()`）**：一次性扫描 `[TomlBaseType<TBase>("disc")]`、`[TomlConverterFor]` / `ICollectableConverter<TSelf>`（后者优先）、`[TomlTypeInfo]` + `ICollectableTypeInfo<TSelf>`，排序复用 `AttributedTypeScanner.OrderTypes`。
 
 ### 11. App：通用状态宿主与页面状态机
 

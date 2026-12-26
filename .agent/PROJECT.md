@@ -31,8 +31,8 @@
 | `KirisameY.CollectionViews` | `0.1.1` | Core | 集合只读视图与转换支撑 |
 | `KirisameY.Numeric` | `0.1.5` | Core | 可挂修饰器的数值（`IModifierEditableNumeric`） |
 | `KirisameY.Randomizer` | `0.0.1` | Core | `IRandomizer` 与 `XorShiftStarGenerator` |
-| `KirisameY.Registration` | `0.1.0` | Core | 注册表（`RegKey` / `IRegistrant` / `RegistryBuilder`） |
-| `KirisameY.Relinq` | `0.1.7` | Core | `SelectExist`、`ForEach`、`Join` 等扩展（传递至全层） |
+| `KirisameY.Registration` | `0.1.1` | Core | 注册表（`RegKey` / `IRegistrant` / `RegistryBuilder`） |
+| `KirisameY.Relinq` | `0.1.8` | Core | `SelectExist`、`ForEach`、`Join` 等扩展（传递至全层） |
 | `KirisameY.BindingBridge` | `0.1.10` | Godot | 属性、集合与事件绑定 |
 | `KirisameY.BindingBridge.NotifiableCollections` | `0.0.2` | Godot | `BindingBridge` 的可通知集合解析支持 |
 
@@ -83,8 +83,8 @@ BabelRush (Godot)  ──►  BabelRushR.Mvvm  ──►  BabelRushR.Core
 
 | 项目 | 框架与运行方式 | 当前用例数 | 断言重点 |
 | --- | --- | --- | --- |
-| `BabelRushR.Core.Test` | `xunit.v3` `4.0.2`（MTP exe，直接运行） | 324 | 领域行为、数值边界、事件发布时机、玩家移动阻挡、单局结束与 `IAppState` 状态机、内容包加载与随机确定性 |
-| `BabelRushR.Mvvm.Test` | `xunit.v3` `4.0.2`（MTP exe，直接运行） | 93 | 属性转发、集合翻译、`AppStateViewModels` 与页面导航/结算/释放顺序、`PlayerPosition` 追踪、开局角色选择、`TypeDispatch` / `DispatchManager`、释放与生命周期 |
+| `BabelRushR.Core.Test` | `xunit.v3` `4.0.2`（MTP exe，直接运行） | 341 | 领域行为、数值边界、事件发布时机、玩家移动阻挡、单局结束与 `IAppState` 状态机、内容包加载、按包序特性扫描与代码数据注册、随机确定性 |
+| `BabelRushR.Mvvm.Test` | `xunit.v3` `4.0.2`（MTP exe，直接运行） | 97 | 属性转发、集合翻译、`AppStateViewModels` 与页面导航/结算/释放顺序、`PlayerPosition` 追踪、开局角色选择、`TypeDispatch` / `DispatchManager`、释放与生命周期 |
 
 具体构建与运行方式见 [WORKFLOW.md](WORKFLOW.md)。
 
