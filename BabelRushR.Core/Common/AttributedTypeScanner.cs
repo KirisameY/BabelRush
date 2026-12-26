@@ -1,4 +1,6 @@
+using System.Collections.Frozen;
 using System.Reflection;
+using System.Runtime.Loader;
 
 namespace BabelRushR.Core.Common;
 
@@ -13,17 +15,21 @@ namespace BabelRushR.Core.Common;
 public static class AttributedTypeScanner
 {
     private static readonly Assembly CoreAssembly = typeof(AttributedTypeScanner).Assembly;
+    private static FrozenDictionary<PackAssemblyLoadContext, int>? _packLoadOrder;
+
+    internal static void SetPackLoadOrder(IReadOnlyDictionary<PackAssemblyLoadContext, int>? packLoadOrder)
+        => _packLoadOrder = packLoadOrder?.ToFrozenDictionary();
 
     public static IReadOnlyList<Type> FindTypesWithAttribute<TAttribute>(IEnumerable<Assembly>? assemblies = null)
         where TAttribute : Attribute
     {
-        return [.. (assemblies ?? CandidateAssemblies())
-            .SelectMany(LoadableTypes)
+        return OrderTypes(
+            (assemblies ?? CandidateAssemblies())
+           .SelectMany(LoadableTypes)
             // 用 IsDefined 而不是 GetCustomAttribute：特性可能 AllowMultiple，后者遇到多个会抛异常。
-            .Where(type => type.IsDefined(typeof(TAttribute), inherit: false))
-            .Distinct()
-            .OrderBy(type => type.Assembly.GetName().Name ?? string.Empty, StringComparer.Ordinal)
-            .ThenBy(type => type.FullName ?? type.Name, StringComparer.Ordinal)];
+           .Where(type => type.IsDefined(typeof(TAttribute), inherit: false))
+           .Distinct()
+        );
     }
 
     /// <summary>发现实现了指定开放泛型接口的类型。</summary>
@@ -38,13 +44,21 @@ public static class AttributedTypeScanner
                 nameof(genericInterfaceDefinition));
         }
 
-        return [.. (assemblies ?? CandidateAssemblies())
-            .SelectMany(LoadableTypes)
-            .Where(type => type.GetInterfaces().Any(implemented => implemented.IsGenericType
-                                                                && implemented.GetGenericTypeDefinition() == genericInterfaceDefinition))
-            .Distinct()
-            .OrderBy(type => type.Assembly.GetName().Name ?? string.Empty, StringComparer.Ordinal)
-            .ThenBy(type => type.FullName ?? type.Name, StringComparer.Ordinal)];
+        return OrderTypes(
+            (assemblies ?? CandidateAssemblies())
+           .SelectMany(LoadableTypes)
+           .Where(type => type.GetInterfaces().Any(implemented => implemented.IsGenericType
+                                                               && implemented.GetGenericTypeDefinition() == genericInterfaceDefinition))
+           .Distinct()
+        );
+    }
+
+    internal static IReadOnlyList<Type> OrderTypes(IEnumerable<Type> types)
+    {
+        return [.. types
+           .OrderBy(type => GetAssemblySortKey(type.Assembly))
+           .ThenBy(type => type.Assembly.GetName().Name ?? string.Empty, StringComparer.Ordinal)
+           .ThenBy(type => type.FullName ?? type.Name, StringComparer.Ordinal)];
     }
 
     /// <summary>
@@ -83,12 +97,33 @@ public static class AttributedTypeScanner
     }
 
 
+    private static (int Tier, int PackIndex) GetAssemblySortKey(Assembly assembly)
+    {
+        if (assembly == CoreAssembly) return (0, 0);
+        if (AssemblyLoadContext.GetLoadContext(assembly) is PackAssemblyLoadContext packCtx)
+        {
+            return _packLoadOrder is { } order && order.TryGetValue(packCtx, out var index)
+                ? (2, index)
+                : (2, int.MaxValue);
+        }
+
+        return (1, 0);
+    }
+
     private static IEnumerable<Assembly> CandidateAssemblies()
     {
         var coreName = CoreAssembly.GetName().Name;
+        var packOrder = _packLoadOrder;
         foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
         {
             if (assembly.IsDynamic) continue;
+            // 同进程重复加载（如测试）时，跳过不在本轮顺序表中的旧包 ALC，避免跨轮污染。
+            if (packOrder is not null
+             && AssemblyLoadContext.GetLoadContext(assembly) is PackAssemblyLoadContext packCtx
+             && !packOrder.ContainsKey(packCtx))
+            {
+                continue;
+            }
             if (assembly == CoreAssembly || ReferencesCore(assembly, coreName))
             {
                 yield return assembly;

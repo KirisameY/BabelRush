@@ -6,6 +6,8 @@ namespace BabelRushR.Core.Common;
 
 public class PackAssemblyLoadContext(string packName, ImmutableArray<AssemblyLoadContext> dependencies) : AssemblyLoadContext($"PackAsmCtx({packName})")
 {
+    public string PackId { get; } = packName;
+
     private readonly Lock _lock = new();
     private readonly HashSet<string> _failedCache = [];
 

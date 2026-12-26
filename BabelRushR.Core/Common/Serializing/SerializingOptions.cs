@@ -148,7 +148,7 @@ public static class SerializingOptions
     private static List<TomlConverter> CollectConverters()
     {
         // 标特性用默认构造；实现接口用 Create()。
-        var converterTypes = OrderTypes(
+        var converterTypes = AttributedTypeScanner.OrderTypes(
             AttributedTypeScanner.FindTypesWithAttribute<TomlConverterForAttribute>()
                                .Concat(AttributedTypeScanner.FindTypesImplementingGeneric(typeof(ICollectableConverter<>)))
                                .Distinct()
@@ -273,10 +273,6 @@ public static class SerializingOptions
             return arguments.Length == 1 && arguments[0] == type;
         });
     }
-
-    private static IEnumerable<Type> OrderTypes(IEnumerable<Type> types) => types
-       .OrderBy(type => type.Assembly.GetName().Name ?? string.Empty, StringComparer.Ordinal)
-       .ThenBy(type => type.FullName ?? type.Name, StringComparer.Ordinal);
 
     #endregion
 

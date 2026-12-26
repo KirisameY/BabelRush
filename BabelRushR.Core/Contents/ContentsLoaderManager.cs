@@ -95,7 +95,12 @@ public static class ContentsLoaderManager
     }
 
     // 仅供测试通过反射调用；不提升到 internal，避免测试细节进入程序集契约。
-    [UsedImplicitly] private static void ClearRegistrations() => Loaders.Clear();
+    [UsedImplicitly]
+    private static void ClearRegistrations()
+    {
+        Loaders.Clear();
+        AttributedTypeScanner.SetPackLoadOrder(null);
+    }
 
     #endregion
 
@@ -202,10 +207,17 @@ public static class ContentsLoaderManager
 
             progress.Report(["loading_assemblies"]);
             Logger.ZLogInformation($"Loading dotnet assemblies...");
-            LoadPackAssemblies(packsSortedAsDependencies);
+            var packContexts = LoadPackAssemblies(packsSortedAsDependencies);
 
             progress.Report(["solving_load_order"]);
             var sortedPacks = ResolveOrder(packsWithMeta);
+            var packOrder = new Dictionary<PackAssemblyLoadContext, int>(sortedPacks.Count);
+            for (var i = 0; i < sortedPacks.Count; i++)
+            {
+                packOrder[packContexts[sortedPacks[i].Meta.PackId]] = i;
+            }
+            // 不在 finally 清空：DispatchManager.Initialize 与 GamePlayAttachedLogicManager 在 LoadPacks 之后仍需按此顺序扫描。
+            AttributedTypeScanner.SetPackLoadOrder(packOrder);
 
             progress.Report(["scanning_loaders"]);
             Logger.ZLogInformation($"Scanning content loaders...");
@@ -245,7 +257,7 @@ public static class ContentsLoaderManager
         }
     }
 
-    private static void LoadPackAssemblies(ImmutableList<(string Path, IFileSystem Fs, PackMetaData Meta)> packs)
+    private static Dictionary<string, PackAssemblyLoadContext> LoadPackAssemblies(ImmutableList<(string Path, IFileSystem Fs, PackMetaData Meta)> packs)
     {
         Dictionary<string, PackAssemblyLoadContext> contexts = [];
         var dllPath = (UPath)"/$assemblies";
@@ -262,6 +274,7 @@ public static class ContentsLoaderManager
                 ctx.LoadFromStream(stream);
             }
         }
+        return contexts;
     }
 
     #endregion
