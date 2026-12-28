@@ -2,7 +2,6 @@
 
 using BabelRushR.Core.Common.Serializing;
 using BabelRushR.Core.EntityAction;
-using BabelRushR.Core.EntityAction.Types;
 
 using KirisameY.Registration.Data;
 
@@ -11,7 +10,7 @@ namespace BabelRushR.Core.Card.Types;
 public record RecordCardType(
     RegKey ID,
     int Cost,
-    ImmutableArray<(IEntityActionType Type, int Value)> Actions,
+    ImmutableArray<IEntityActionExpression> Actions,
     ImmutableHashSet<RegKey>? Tags = null
 ) : ICardType
 {
@@ -25,11 +24,11 @@ public record RecordCardType(
 public record DelayedRecordCardType(
     RegKey ID,
     int Cost,
-    ImmutableList<EntityActionEntry>? Actions = null,
+    ImmutableList<IEntityActionExpression>? Actions = null,
     ImmutableHashSet<RegKey>? Tags = null
 ) : ICardType
 {
-    public ImmutableList<EntityActionEntry> Actions { get; } = Actions ?? [];
+    public ImmutableList<IEntityActionExpression> Actions { get; } = Actions ?? [];
     public ImmutableHashSet<RegKey> Tags { get; } = Tags ?? [];
 
     IReadOnlySet<RegKey> ICardType.Tags => Tags;
@@ -37,7 +36,9 @@ public record DelayedRecordCardType(
     private RecordCardType FinalType => field ??= new(
         ID,
         Cost,
-        [.. Actions.Select(entry => (EntityActionType.Registry[entry.Type], entry.Value))],
+        [.. Actions.Select(static action => action is DelayedRecordTypedEntityActionExpression delayed
+            ? delayed.Resolve()
+            : action)],
         Tags);
 
     public ICard CreateCard() => new RecordTypedCard(FinalType);

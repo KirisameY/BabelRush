@@ -159,7 +159,7 @@ public class PolymorphicSerializationTests
             [[behavior.nodes]]
             id = "start"
             duration = 1.0
-            action = { type = "core:idle" }
+            action = { id = "core:idle" }
             next = { "$type" = "test_external_fixed", target = "start" }
             """);
 

@@ -7,7 +7,7 @@ namespace BabelRushR.Core.Entity.Behaviors.ActionGraph;
 public sealed record ActionGraphNodeDefinition(
     string Id,
     double Duration,
-    EntityActionEntry Action,
+    IEntityActionExpression Action,
     IActionTransition Next,
     ImmutableList<NodeInterruptRule>? Interrupts = null,
     bool Interruptible = true)

@@ -1,7 +1,7 @@
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 
-using BabelRushR.Core.EntityAction.Types;
+using BabelRushR.Core.EntityAction;
 
 using KirisameY.Registration.Data;
 
@@ -18,8 +18,7 @@ public sealed record BakedInterruptRule(
 public sealed record BakedActionGraphNode(
     string Id,
     double Duration,
-    IEntityActionType ActionType,
-    int ActionValue,
+    IEntityActionExpression Action,
     IActionTransition Next,
     ImmutableArray<BakedInterruptRule> BeforeGlobalInterrupts,
     ImmutableArray<BakedInterruptRule> AfterGlobalInterrupts,
@@ -89,12 +88,13 @@ public sealed record BakedActionGraph(
                                   .Select(r => BakeRule($"node '{node.Id}'", r.When, r.Target, r.TriggerMode, r.Cooldown, r.AllowSelfRetrigger))
                                   .ToImmutableArray();
 
-            var actionType = EntityActionType.Registry[node.Action.Type];
+            var action = node.Action is DelayedRecordTypedEntityActionExpression delayed
+                ? delayed.Resolve()
+                : node.Action;
             bakedNodes[node.Id] = new BakedActionGraphNode(
                 node.Id,
                 node.Duration,
-                actionType,
-                node.Action.Value,
+                action,
                 node.Next,
                 beforeGlobal,
                 afterGlobal,

@@ -60,9 +60,9 @@ public partial class TestGamePlay : Node
             "attack",
             Nodes:
             [
-                new("attack", 2.5, new EntityActionEntry(ConstantEntityActionTypes.Attack.ID, 4), new FixedActionTransition("idle")),
-                new("idle", 1.5, new EntityActionEntry(ConstantEntityActionTypes.Idle.ID), new FixedActionTransition("attack")),
-                new("heavy", 1.5, new EntityActionEntry(ConstantEntityActionTypes.Attack.ID, 8), new FixedActionTransition("idle"), Interruptible: false),
+                new("attack", 2.5, new RecordTypedEntityActionExpression(ConstantEntityActionTypes.Attack, 4), new FixedActionTransition("idle")),
+                new("idle", 1.5, new RecordTypedEntityActionExpression(ConstantEntityActionTypes.Idle), new FixedActionTransition("attack")),
+                new("heavy", 1.5, new RecordTypedEntityActionExpression(ConstantEntityActionTypes.Attack, 8), new FixedActionTransition("idle"), Interruptible: false),
             ],
             Interrupts:
             [

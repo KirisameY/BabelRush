@@ -11,8 +11,8 @@ public sealed class EntityPendingAction(IEntityAction action, double duration) :
     public static EntityPendingAction Create(IEntityActionType actionType, double duration, int value = 0) =>
         new(actionType.CreateAction(value), duration);
 
-    public static EntityPendingAction Create(EntityActionEntry entry, double duration) =>
-        new(entry.CreateAction(), duration);
+    public static EntityPendingAction Create(IEntityActionExpression expression, double duration) =>
+        new(expression.CreateAction(), duration);
 
     [Immutable] public IEntityAction Action => action;
     [Immutable] public double Duration { get; } = (double.IsFinite(duration) && duration >= 0) ? duration :

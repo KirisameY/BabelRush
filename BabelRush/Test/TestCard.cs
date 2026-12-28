@@ -2,6 +2,7 @@ using System.Linq;
 
 using BabelRushR.Core.Card;
 using BabelRushR.Core.Card.Types;
+using BabelRushR.Core.EntityAction;
 using BabelRushR.Core.EntityAction.Types;
 using BabelRushR.Core.Numeric.CommonModifiers;
 using BabelRushR.Game.GUI.Cards;
@@ -105,7 +106,7 @@ public partial class TestCard : Control
         return new RecordCardType(
             cardId,
             cost,
-            [..Enumerable.Range(0, actionCount).Select(_ => (actionType, hasValue ? value : 0))]
+            [..Enumerable.Range(0, actionCount).Select(_ => new RecordTypedEntityActionExpression(actionType, hasValue ? value : 0))]
         );
     }
 

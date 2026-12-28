@@ -113,13 +113,16 @@ internal sealed class RegKeyPolymorphicTypeInfo<TBase>(TomlSerializerOptions opt
 
     private TomlPolymorphicTypeInfo<TBase> CreateWriterDelegate()
     {
+        var defaultType = config.DefaultDerivedType;
         var map = new Dictionary<string, TomlTypeInfo>(config.KeyByDerivedType.Count, StringComparer.Ordinal);
         foreach (var (derivedType, regKey) in config.KeyByDerivedType)
         {
+            // Tomlyn 不允许同一派生类型同时注册在 map 与 defaultTypeInfo；兼任默认类型时写出省略鉴别器。
+            if (derivedType == defaultType) continue;
             map[FormatDiscriminator(regKey)] = TomlTypeInfoHelper.ResolveTypeInfo(Options, derivedType);
         }
 
-        var defaultTypeInfo = config.DefaultDerivedType is { } defaultType
+        var defaultTypeInfo = defaultType is not null
             ? TomlTypeInfoHelper.ResolveTypeInfo(Options, defaultType)
             : null;
 

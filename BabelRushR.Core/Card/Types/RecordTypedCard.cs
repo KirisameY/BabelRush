@@ -22,6 +22,6 @@ public class RecordTypedCard(RecordCardType type) : ObservableObject, ICard
 
     public IReadOnlyNotifiableList<IEntityAction> Actions => field ??= _actions.AsReadOnlyNotifiableList();
     private readonly INotifiableList<IEntityAction> _actions = type.Actions
-                                                                   .Select(t => t.Type.CreateAction(t.Value))
+                                                                   .Select(a => a.CreateAction())
                                                                    .ToNotifiableList();
 }

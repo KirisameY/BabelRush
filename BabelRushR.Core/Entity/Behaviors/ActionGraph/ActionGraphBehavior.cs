@@ -101,7 +101,7 @@ public sealed class ActionGraphBehavior(BakedActionGraph graph) : IEntityBehavio
     private void EnterNode(IEntity entity, BakedActionGraphNode node)
     {
         _currentNode = node;
-        var pending = EntityPendingAction.Create(node.ActionType, node.Duration, node.ActionValue);
+        var pending = EntityPendingAction.Create(node.Action, node.Duration);
         _activePending = pending;
         entity.PendingAction = pending;
     }

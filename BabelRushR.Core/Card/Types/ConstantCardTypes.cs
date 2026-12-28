@@ -1,5 +1,6 @@
 ﻿using System.Collections.Immutable;
 
+using BabelRushR.Core.EntityAction;
 using BabelRushR.Core.EntityAction.Types;
 
 using KirisameY.Registration.Data;
@@ -17,7 +18,7 @@ public static class ConstantCardTypes
     // ReSharper disable UnusedMember.Global
 
     public static readonly ICardType Strike = New("strike", 1, [
-        (ConstantEntityActionTypes.Attack, 6)
+        new RecordTypedEntityActionExpression(ConstantEntityActionTypes.Attack, 6)
     ]);
 
     public static readonly ICardType Defense = New("defense", 1, []);
@@ -27,7 +28,7 @@ public static class ConstantCardTypes
 
     private static List<ICardType> CardTypes => field ??= [];
 
-    private static ICardType New(string id, int cost, ImmutableArray<(IEntityActionType Type, int Value)> actions)
+    private static ICardType New(string id, int cost, ImmutableArray<IEntityActionExpression> actions)
     {
         var type = new RecordCardType(RegKey.From("babelrush", id), cost, actions);
         CardTypes.Add(type);

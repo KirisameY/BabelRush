@@ -13,8 +13,8 @@ namespace BabelRushR.Core.Test;
 [Collection("Contents")]
 public class ActionGraphBehaviorTests
 {
-    private static readonly EntityActionEntry Idle = new(ConstantEntityActionTypes.Idle.ID);
-    private static EntityActionEntry Attack(int value) => new(ConstantEntityActionTypes.Attack.ID, value);
+    private static readonly IEntityActionExpression Idle = new DelayedRecordTypedEntityActionExpression(ConstantEntityActionTypes.Idle.ID);
+    private static IEntityActionExpression Attack(int value) => new DelayedRecordTypedEntityActionExpression(ConstantEntityActionTypes.Attack.ID, value);
 
     private static (CommonGamePlay GamePlay, TestEntity Player, RecordTypedEntity Enemy) SetupBattle(
         ActionGraphBehaviorType graphType,
