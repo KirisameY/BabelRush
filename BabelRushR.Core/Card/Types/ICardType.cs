@@ -4,7 +4,7 @@ using KirisameY.Registration.Data;
 
 namespace BabelRushR.Core.Card.Types;
 
-[TomlPolymorphicType]
+[TomlPolymorphicType<DelayedRecordCardType>]
 public interface ICardType
 {
     RegKey ID { get; }

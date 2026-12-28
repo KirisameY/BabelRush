@@ -19,7 +19,6 @@ public sealed record RecordTypedEntityActionExpression(IEntityActionType Type, i
 }
 
 [TomlDerivedType<IEntityActionExpression>("core", "id")]
-[TomlDerivedType<IEntityActionExpression>]
 public sealed record DelayedRecordTypedEntityActionExpression(RegKey Id, int Value = 0)
     : TypedEntityActionExpression(Value)
 {

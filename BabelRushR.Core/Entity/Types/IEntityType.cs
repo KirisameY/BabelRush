@@ -5,7 +5,7 @@ using KirisameY.Registration.Data;
 
 namespace BabelRushR.Core.Entity.Types;
 
-[TomlPolymorphicType]
+[TomlPolymorphicType<DelayedRecordEntityType>]
 public interface IEntityType
 {
     [Immutable] public RegKey ID { get; }

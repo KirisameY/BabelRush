@@ -30,6 +30,7 @@ internal static class TomlTypeInfoHelper
 
     private static readonly ConditionalWeakTable<TomlSerializerOptions, ConcurrentDictionary<Type, TomlTypeInfo>> _typeInfoCache = [];
     private static readonly ConditionalWeakTable<TomlSerializerOptions, ConcurrentDictionary<Type, TomlTypeInfo>> _fallbackCache = [];
+    private static readonly ConditionalWeakTable<TomlSerializerOptions, ConcurrentDictionary<Type, TomlTypeInfo>> _underlyingCache = [];
 
     public static TomlTypeInfo ResolveTypeInfo(TomlSerializerOptions options, Type type)
     {
@@ -50,6 +51,21 @@ internal static class TomlTypeInfoHelper
             };
             var fallbackOptions = options with { TypeInfoResolver = fallbackResolver };
             return ResolveTypeInfoDelegate(fallbackOptions, t);
+        });
+    }
+
+    public static TomlTypeInfo ResolveUnderlyingTypeInfo(TomlSerializerOptions options, Type excludedType)
+    {
+        var cache = _underlyingCache.GetOrCreateValue(options);
+        return cache.GetOrAdd(excludedType, t =>
+        {
+            var underlyingOptions = options with
+            {
+                TypeInfoResolver = options.TypeInfoResolver is { } inner
+                    ? new ExcludingTypeInfoResolver(inner, t)
+                    : null,
+            };
+            return ResolveTypeInfoDelegate(underlyingOptions, t);
         });
     }
 

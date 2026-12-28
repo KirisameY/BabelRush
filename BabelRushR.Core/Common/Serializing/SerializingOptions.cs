@@ -101,7 +101,18 @@ public static class SerializingOptions
                 ? DefaultTypeDiscriminatorPropertyName
                 : attr.TypeDiscriminatorPropertyName;
 
-            builders[baseType] = new PolymorphicBaseConfigBuilder(baseType, discriminatorName);
+            var defaultDerivedType = attr.DefaultDerivedType;
+            if (defaultDerivedType is not null)
+            {
+                AttributedTypeScanner.ValidateConcreteClass(defaultDerivedType, "TOML default derived type");
+                if (!baseType.IsAssignableFrom(defaultDerivedType))
+                {
+                    throw new InvalidOperationException(
+                        $"TOML default derived type '{defaultDerivedType.FullName}' is not assignable to its declared base '{baseType.FullName}'.");
+                }
+            }
+
+            builders[baseType] = new PolymorphicBaseConfigBuilder(baseType, discriminatorName, defaultDerivedType);
         }
 
         foreach (var derivedType in AttributedTypeScanner.FindTypesWithAttribute<TomlDerivedTypeAttribute>())
@@ -118,27 +129,14 @@ public static class SerializingOptions
                       + $"which is not marked with [{nameof(TomlPolymorphicTypeAttribute)}].");
                 }
 
-                if (baseType == derivedType)
-                {
-                    throw new InvalidOperationException(
-                        $"TOML type '{derivedType.FullName}' cannot be registered as a derived type of itself.");
-                }
-
                 if (!baseType.IsAssignableFrom(derivedType))
                 {
                     throw new InvalidOperationException(
                         $"TOML type '{derivedType.FullName}' is not assignable to its declared base '{baseType.FullName}'.");
                 }
 
-                if (attribute.Discriminator is { } key)
-                {
-                    ValidateDiscriminatorKey(derivedType, baseType, key);
-                    builder.AddKeyed(key, derivedType);
-                }
-                else
-                {
-                    builder.SetDefault(derivedType);
-                }
+                ValidateDiscriminatorKey(derivedType, baseType, attribute.Discriminator);
+                builder.AddKeyed(attribute.Discriminator, derivedType);
             }
         }
 
@@ -305,11 +303,11 @@ public static class SerializingOptions
     #endregion
 
 
-    private sealed class PolymorphicBaseConfigBuilder(Type baseType, string discriminatorPropertyName)
+    private sealed class PolymorphicBaseConfigBuilder(
+        Type baseType, string discriminatorPropertyName, Type? defaultDerivedType)
     {
         private readonly Dictionary<RegKey, Type> _derivedTypeByKey = [];
         private readonly Dictionary<Type, RegKey> _keyByDerivedType = [];
-        private Type? _defaultDerivedType;
 
         public void AddKeyed(RegKey key, Type derivedType)
         {
@@ -329,23 +327,12 @@ public static class SerializingOptions
             _keyByDerivedType[derivedType] = key;
         }
 
-        public void SetDefault(Type derivedType)
-        {
-            if (_defaultDerivedType is not null)
-            {
-                throw new InvalidOperationException(
-                    $"Multiple default TOML derived types are registered for base '{baseType.FullName}'.");
-            }
-
-            _defaultDerivedType = derivedType;
-        }
-
         public PolymorphicBaseConfig Build() => new(
             baseType,
             discriminatorPropertyName,
             _derivedTypeByKey.ToFrozenDictionary(),
             _keyByDerivedType.ToFrozenDictionary(),
-            _defaultDerivedType);
+            defaultDerivedType);
     }
 
     private sealed class CompositeTypeInfoResolver(

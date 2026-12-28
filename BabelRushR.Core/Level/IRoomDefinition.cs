@@ -5,7 +5,7 @@ using KirisameY.Registration.Data;
 
 namespace BabelRushR.Core.Level;
 
-[TomlPolymorphicType]
+[TomlPolymorphicType<RecordRoomDefinition>]
 public interface IRoomDefinition
 {
     [Immutable] RegKey ID { get; }

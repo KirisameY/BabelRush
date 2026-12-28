@@ -102,7 +102,7 @@ internal sealed class RegKeyPolymorphicTypeInfo<TBase>(TomlSerializerOptions opt
             discriminator is not null ? config.DiscriminatorPropertyName : null);
         replayReader.Read(); // StartDocument
         replayReader.Read(); // StartTable
-        return (TBase?)TomlTypeInfoHelper.ResolveTypeInfo(Options, targetType).ReadAsObject(replayReader);
+        return (TBase?)ResolveTargetTypeInfo(targetType).ReadAsObject(replayReader);
     }
 
     public override void Write(TomlWriter writer, TBase? value)
@@ -110,6 +110,11 @@ internal sealed class RegKeyPolymorphicTypeInfo<TBase>(TomlSerializerOptions opt
         if (value is null) return;
         WriterDelegate.Write(writer, value);
     }
+
+    private TomlTypeInfo ResolveTargetTypeInfo(Type targetType) =>
+        targetType == typeof(TBase)
+            ? TomlTypeInfoHelper.ResolveUnderlyingTypeInfo(Options, targetType)
+            : TomlTypeInfoHelper.ResolveTypeInfo(Options, targetType);
 
     private TomlPolymorphicTypeInfo<TBase> CreateWriterDelegate()
     {
@@ -119,11 +124,11 @@ internal sealed class RegKeyPolymorphicTypeInfo<TBase>(TomlSerializerOptions opt
         {
             // Tomlyn 不允许同一派生类型同时注册在 map 与 defaultTypeInfo；兼任默认类型时写出省略鉴别器。
             if (derivedType == defaultType) continue;
-            map[FormatDiscriminator(regKey)] = TomlTypeInfoHelper.ResolveTypeInfo(Options, derivedType);
+            map[FormatDiscriminator(regKey)] = ResolveTargetTypeInfo(derivedType);
         }
 
         var defaultTypeInfo = defaultType is not null
-            ? TomlTypeInfoHelper.ResolveTypeInfo(Options, defaultType)
+            ? ResolveTargetTypeInfo(defaultType)
             : null;
 
         return new TomlPolymorphicTypeInfo<TBase>(

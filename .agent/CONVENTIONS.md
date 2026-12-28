@@ -107,10 +107,10 @@ public class CommonEntityHealth(int maxHP) : ObservableObject, IEntityHealth
 ### 5. TOML 多态标注
 
 - 无论主项目（`BabelRushR.Core`）还是外部内容包，多态标注统一遵循同一规范：
-  - 在基类型/接口上标注 `[TomlPolymorphicType]`（可指定 `TypeDiscriminatorPropertyName`，未设或空白时默认 `"$type"`）；
-  - 在具体派生类自身上标注 `[TomlDerivedType<TBase>("ns", "key")]`（强类型双字符串构造显式 `RegKey`）或无参 `[TomlDerivedType<TBase>]`（声明为默认派生类型）。
-- 派生类鉴别器属性类型为 `RegKey?`；反序列化时默认包名严格跟随当前包（`SerializingOptions.WithDefaultNamespace(ns)`），序列化同样经当前 `Options` 的 `RegKey` 转换器写出。
-- 同一个基类型下不允许重复 `RegKey`、不允许同一派生类注册多个带键鉴别器、也不允许注册多个默认派生类型。
+  - 在基类型/接口上标注 `[TomlPolymorphicType]`（可指定 `TypeDiscriminatorPropertyName`，未设或空白时默认 `"$type"`），可通过 `DefaultDerivedType` 属性或泛型 `[TomlPolymorphicType<TDefault>]` 指定可选默认派生类型；
+  - 在具体派生类自身上标注 `[TomlDerivedType<TBase>("ns", "key")]`（强类型双字符串构造显式 `RegKey`）。
+- 派生类鉴别器属性类型为非可空 `RegKey`；反序列化时默认包名严格跟随当前包（`SerializingOptions.WithDefaultNamespace(ns)`），序列化同样经当前 `Options` 的 `RegKey` 转换器写出。
+- 允许同一类型既作为 `DefaultDerivedType` 又带有显式 `[TomlDerivedType<TBase>("ns", "key")]`，也允许具体基类自身参与多态；同一个基类型下不允许重复 `RegKey`、也不允许同一派生类注册多个带键鉴别器。
 
 ### 6. Godot 节点层
 

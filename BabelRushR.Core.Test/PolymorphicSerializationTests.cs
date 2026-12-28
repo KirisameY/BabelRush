@@ -213,6 +213,86 @@ public class PolymorphicSerializationTests
     }
 
     [Fact]
+    public void Default_Derived_Type_Can_Coexist_With_Explicit_Key_And_Round_Trip()
+    {
+        var options = SerializingOptions.WithDefaultNamespace("pack");
+
+        var omitted = Assert.IsType<DualDerived>(TomlSerializer.Deserialize<IDualBase>("""
+            value = 10
+            """, options));
+        Assert.Equal(10, omitted.Value);
+
+        var byShortKey = Assert.IsType<DualDerived>(TomlSerializer.Deserialize<IDualBase>("""
+            "$type" = "dual"
+            value = 20
+            """, options));
+        Assert.Equal(20, byShortKey.Value);
+
+        var byFullKey = Assert.IsType<DualDerived>(TomlSerializer.Deserialize<IDualBase>("""
+            "$type" = "pack:dual"
+            value = 30
+            """, options));
+        Assert.Equal(30, byFullKey.Value);
+
+        IDualBase instance = new DualDerived(42);
+        var toml = TomlSerializer.Serialize(instance, options);
+        var roundTripped = Assert.IsType<DualDerived>(TomlSerializer.Deserialize<IDualBase>(toml, options));
+        Assert.Equal(42, roundTripped.Value);
+    }
+
+    [Fact]
+    public void Concrete_Polymorphic_Base_Can_Register_Itself_As_Default_And_Keyed_Derived_Type()
+    {
+        var options = SerializingOptions.WithDefaultNamespace("pack");
+
+        var byDefault = TomlSerializer.Deserialize<ConcretePolyBase>("""
+            name = "default"
+            """, options);
+        Assert.Equal(typeof(ConcretePolyBase), byDefault!.GetType());
+        Assert.Equal("default", byDefault.Name);
+
+        var byBaseKey = TomlSerializer.Deserialize<ConcretePolyBase>("""
+            "$type" = "base"
+            name = "explicit_base"
+            """, options);
+        Assert.Equal(typeof(ConcretePolyBase), byBaseKey!.GetType());
+        Assert.Equal("explicit_base", byBaseKey.Name);
+
+        var bySubKey = Assert.IsType<ConcretePolySub>(TomlSerializer.Deserialize<ConcretePolyBase>("""
+            "$type" = "sub"
+            name = "child"
+            extra = 7
+            """, options));
+        Assert.Equal("child", bySubKey.Name);
+        Assert.Equal(7, bySubKey.Extra);
+
+        var baseRoundTrip = TomlSerializer.Deserialize<ConcretePolyBase>(
+            TomlSerializer.Serialize(new ConcretePolyBase("rt_base"), options), options);
+        Assert.Equal(typeof(ConcretePolyBase), baseRoundTrip!.GetType());
+        Assert.Equal("rt_base", baseRoundTrip.Name);
+
+        ConcretePolyBase subInstance = new ConcretePolySub("rt_sub", 9);
+        var subRoundTrip = Assert.IsType<ConcretePolySub>(
+            TomlSerializer.Deserialize<ConcretePolyBase>(TomlSerializer.Serialize(subInstance, options), options));
+        Assert.Equal("rt_sub", subRoundTrip.Name);
+        Assert.Equal(9, subRoundTrip.Extra);
+    }
+
+    [Fact]
+    public void Concrete_Polymorphic_Base_With_Default_Only_Round_Trips_Without_Discriminator()
+    {
+        var options = SerializingOptions.WithDefaultNamespace("pack");
+        var instance = new ConcreteDefaultOnlyBase(99);
+
+        var toml = TomlSerializer.Serialize(instance, options);
+        Assert.DoesNotContain("$type", toml);
+
+        var roundTripped = TomlSerializer.Deserialize<ConcreteDefaultOnlyBase>(toml, options);
+        Assert.Equal(typeof(ConcreteDefaultOnlyBase), roundTripped!.GetType());
+        Assert.Equal(99, roundTripped.Code);
+    }
+
+    [Fact]
     public void CollectOptions_Rejects_Derived_Type_With_Unmarked_Base()
     {
         var ex = LoadBadPolymorphicAssembly(InvalidPolymorphicCase.UnmarkedBase);
@@ -233,11 +313,13 @@ public class PolymorphicSerializationTests
         Assert.Contains("more than once", ex.Message);
     }
 
-    [Fact]
-    public void CollectOptions_Rejects_Multiple_Default_Derived_Types()
+    [Theory]
+    [InlineData(InvalidPolymorphicCase.AbstractDefault, "must not be abstract")]
+    [InlineData(InvalidPolymorphicCase.UnassignableDefault, "not assignable")]
+    public void CollectOptions_Rejects_Invalid_Default_Derived_Type(InvalidPolymorphicCase kind, string expectedMessage)
     {
-        var ex = LoadBadPolymorphicAssembly(InvalidPolymorphicCase.DuplicateDefault);
-        Assert.Contains("Multiple default", ex.Message);
+        var ex = LoadBadPolymorphicAssembly(kind);
+        Assert.Contains(expectedMessage, ex.Message);
     }
 
     [Theory]
@@ -270,14 +352,38 @@ public class PolymorphicSerializationTests
         var module = builder.DefineDynamicModule(assemblyName);
 
         var polyBaseAttrCtor = typeof(TomlPolymorphicTypeAttribute).GetConstructor(Type.EmptyTypes)!;
-        var derivedDefaultCtor = typeof(TomlDerivedTypeAttribute).GetConstructor([typeof(Type)])!;
+        var defaultDerivedProp = typeof(TomlPolymorphicTypeAttribute).GetProperty(nameof(TomlPolymorphicTypeAttribute.DefaultDerivedType))!;
         var derivedKeyedCtor = typeof(TomlDerivedTypeAttribute).GetConstructor([typeof(Type), typeof(string), typeof(string)])!;
 
         var baseAttributes = TypeAttributes.Public | TypeAttributes.Interface | TypeAttributes.Abstract;
         var baseTypeBuilder = module.DefineType($"{assemblyName}.ITestBase", baseAttributes);
-        if (kind is not InvalidPolymorphicCase.UnmarkedBase)
-            baseTypeBuilder.SetCustomAttribute(new CustomAttributeBuilder(polyBaseAttrCtor, []));
-        var baseType = baseTypeBuilder.CreateType();
+        Type? baseType = null;
+
+        if (kind is InvalidPolymorphicCase.AbstractDefault)
+        {
+            var abstractImpl = module.DefineType(
+                $"{assemblyName}.AbstractImpl", TypeAttributes.Public | TypeAttributes.Class | TypeAttributes.Abstract);
+            abstractImpl.AddInterfaceImplementation(baseTypeBuilder);
+            var createdAbstract = abstractImpl.CreateType();
+            baseTypeBuilder.SetCustomAttribute(new CustomAttributeBuilder(
+                polyBaseAttrCtor, [], [defaultDerivedProp], [createdAbstract]));
+            baseType = baseTypeBuilder.CreateType();
+        }
+        else if (kind is InvalidPolymorphicCase.UnassignableDefault)
+        {
+            var unrelated = module.DefineType($"{assemblyName}.Unrelated", TypeAttributes.Public | TypeAttributes.Class | TypeAttributes.Sealed);
+            unrelated.DefineDefaultConstructor(MethodAttributes.Public);
+            var createdUnrelated = unrelated.CreateType();
+            baseTypeBuilder.SetCustomAttribute(new CustomAttributeBuilder(
+                polyBaseAttrCtor, [], [defaultDerivedProp], [createdUnrelated]));
+            baseType = baseTypeBuilder.CreateType();
+        }
+        else
+        {
+            if (kind is not InvalidPolymorphicCase.UnmarkedBase)
+                baseTypeBuilder.SetCustomAttribute(new CustomAttributeBuilder(polyBaseAttrCtor, []));
+            baseType = baseTypeBuilder.CreateType();
+        }
 
         TypeBuilder DefineImpl(string name)
         {
@@ -315,17 +421,6 @@ public class PolymorphicSerializationTests
                 impl.CreateType();
                 break;
             }
-            case InvalidPolymorphicCase.DuplicateDefault:
-            {
-                var implA = DefineImpl("ImplA");
-                implA.SetCustomAttribute(new CustomAttributeBuilder(derivedDefaultCtor, [baseType]));
-                implA.CreateType();
-
-                var implB = DefineImpl("ImplB");
-                implB.SetCustomAttribute(new CustomAttributeBuilder(derivedDefaultCtor, [baseType]));
-                implB.CreateType();
-                break;
-            }
             case InvalidPolymorphicCase.InvalidSegments:
             {
                 var impl = DefineImpl("Impl");
@@ -342,12 +437,32 @@ public class PolymorphicSerializationTests
 
     private sealed record RoomObjectWrapper(double Offset, ISceneObjectExpression Object);
 
-    private enum InvalidPolymorphicCase
+    [TomlPolymorphicType<DualDerived>]
+    private interface IDualBase
+    {
+        int Value { get; }
+    }
+
+    [TomlDerivedType<IDualBase>("pack", "dual")]
+    private sealed record DualDerived(int Value) : IDualBase;
+
+    [TomlPolymorphicType<ConcretePolyBase>]
+    [TomlDerivedType<ConcretePolyBase>("pack", "base")]
+    private record ConcretePolyBase(string Name);
+
+    [TomlDerivedType<ConcretePolyBase>("pack", "sub")]
+    private sealed record ConcretePolySub(string Name, int Extra) : ConcretePolyBase(Name);
+
+    [TomlPolymorphicType<ConcreteDefaultOnlyBase>]
+    private record ConcreteDefaultOnlyBase(int Code);
+
+    public enum InvalidPolymorphicCase
     {
         UnmarkedBase,
         DuplicateRegKey,
         DuplicateDerivedType,
-        DuplicateDefault,
+        AbstractDefault,
+        UnassignableDefault,
         InvalidSegments,
     }
 }
