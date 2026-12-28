@@ -106,8 +106,11 @@ public class CommonEntityHealth(int maxHP) : ObservableObject, IEntityHealth
 
 ### 5. TOML 多态标注
 
-- 在主项目（`BabelRushR.Core`）内为多态基类型/接口注册已知派生类型时，**优先在基类型/接口上标注 `[TomlDerivedType]`**。
-- `[TomlBaseType<TBase>]` 留给外部内容包或其他无法修改基类型声明的程序集使用；两者由 `SerializingOptions.CollectOptions()` 合并生效。
+- 无论主项目（`BabelRushR.Core`）还是外部内容包，多态标注统一遵循同一规范：
+  - 在基类型/接口上标注 `[TomlPolymorphicType]`（可指定 `TypeDiscriminatorPropertyName`，未设或空白时默认 `"$type"`）；
+  - 在具体派生类自身上标注 `[TomlDerivedType<TBase>("ns", "key")]`（强类型双字符串构造显式 `RegKey`）或无参 `[TomlDerivedType<TBase>]`（声明为默认派生类型）。
+- 派生类鉴别器属性类型为 `RegKey?`；反序列化时默认包名严格跟随当前包（`SerializingOptions.WithDefaultNamespace(ns)`），序列化同样经当前 `Options` 的 `RegKey` 转换器写出。
+- 同一个基类型下不允许重复 `RegKey`、不允许同一派生类注册多个带键鉴别器、也不允许注册多个默认派生类型。
 
 ### 6. Godot 节点层
 

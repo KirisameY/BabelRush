@@ -4,6 +4,7 @@
 - 改动架构或跨层接口前阅读 `.agent/ARCHITECTURE.md`。
 - 构建与测试严格按 `.agent/WORKFLOW.md` 执行（直接运行测试 `.exe`，勿用 `dotnet test`；仅在受限 DSH 沙箱时另看 `.agent/DSH-ENV.md`）。
 - 更新 `.agent/` 文档时严格遵守 `.agent/MAINTENANCE.md`。
+- 分阶段任务与常规开发阶段完成并通过验证后，按 `.agent/WORKFLOW.md` 约定为每个阶段分别同步更新受影响的 `.agent/` 文档并各自提交一次 git commit（不要自行 push）。
 - 注意：下方内联展开的 `.agent/README.md` 中未带目录前缀的相对链接均位于 `.agent/` 目录下。
 
 @[Overview](.agent/README.md)

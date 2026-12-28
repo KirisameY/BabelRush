@@ -91,5 +91,5 @@ dotnet build .\BabelRushR.sln
 
 - 分支：`master`（单分支工作流）。
 - 提交信息：**中文**，简明说明改动范围与内容（例如 `優化VM/View多態的實現`、`測試跟進`）。
-- **阶段收尾**：每个阶段完成并通过验证后，按 [MAINTENANCE.md](MAINTENANCE.md) 同步更新相关文档，并提交一次 git commit。
+- **阶段收尾**：分阶段任务须在**每个阶段**完成并通过验证后，分别按 [MAINTENANCE.md](MAINTENANCE.md) 同步更新对应 `.agent/` 文档并各自提交一次 git commit，不要攒到最后合并提交，也不要跳过提交步骤（不要自行 push）。
 - **不要自行 push**（除非用户明确要求）。工作区里 [WorkPlan.md](../WorkPlan.md) 常带有作者自己的未提交进度标记，不要当成脏数据回滚或清理。
