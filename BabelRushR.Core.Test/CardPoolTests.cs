@@ -23,13 +23,14 @@ public class CardPoolTests
     {
         var options = SerializingOptions.WithDefaultNamespace("pack");
 
-        var single = Assert.IsType<DelayedRecordCardType>(TomlSerializer.Deserialize<ICardType>("""
-            id = "a"
-            cost = 1
-            tags = "attack"
-            """, options));
-        Assert.IsType<ImmutableHashSet<RegKey>>(single.Tags);
-        Assert.Equal([RegKey.From("pack", "attack")], single.Tags);
+        // 有意为之，不再有single了
+        // var single = Assert.IsType<DelayedRecordCardType>(TomlSerializer.Deserialize<ICardType>("""
+        //     id = "a"
+        //     cost = 1
+        //     tags = "attack"
+        //     """, options));
+        // Assert.IsType<ImmutableHashSet<RegKey>>(single.Tags);
+        // Assert.Equal([RegKey.From("pack", "attack")], single.Tags);
 
         var multi = Assert.IsType<DelayedRecordCardType>(TomlSerializer.Deserialize<ICardType>("""
             id = "b"
