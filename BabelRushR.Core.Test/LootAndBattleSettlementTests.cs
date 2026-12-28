@@ -30,7 +30,7 @@ public class LootAndBattleSettlementTests
             new PackSpec("loot-pack-e2e")
                .WithFile("/data/loot_tables/tables.toml", """
                                                           [[loot_table]]
-                                                          "$type" = "card_choice"
+                                                          "$type" = "core:card_choice"
                                                           id = "single_card"
                                                           card_pool = "common_pool"
                                                           choice_count = 3
@@ -38,7 +38,7 @@ public class LootAndBattleSettlementTests
                                                           unique = true
 
                                                           [[loot_table]]
-                                                          "$type" = "composite"
+                                                          "$type" = "core:composite"
                                                           id = "bundle"
                                                           tables = ["single_card", "single_card"]
                                                           """));
@@ -64,16 +64,16 @@ public class LootAndBattleSettlementTests
         var options = SerializingOptions.WithDefaultNamespace("pack");
 
         var inline = Assert.IsType<EnemyGroupExpression>(TomlSerializer.Deserialize<BabelRushR.Core.Scenery.Objects.ISceneObjectExpression>("""
-            type = "enemy_group"
-            loot_table = { "$type" = "id", tables = "drop_a" }
+            type = "core:enemy_group"
+            loot_table = { "$type" = "core:id", tables = "drop_a" }
             """, options));
         Assert.Equal([RegKey.From("pack", "drop_a")], Assert.IsType<DelayedRecordLootTableExpression>(inline.LootTable).Tables);
 
         var table = Assert.IsType<EnemyGroupExpression>(TomlSerializer.Deserialize<BabelRushR.Core.Scenery.Objects.ISceneObjectExpression>("""
-            type = "enemy_group"
+            type = "core:enemy_group"
 
             [loot_table]
-            "$type" = "id"
+            "$type" = "core:id"
             tables = ["drop_a", "other:drop_b"]
             """, options));
         Assert.Equal(
@@ -81,23 +81,23 @@ public class LootAndBattleSettlementTests
             Assert.IsType<DelayedRecordLootTableExpression>(table.LootTable).Tables);
 
         var emptyTables = Assert.IsType<EnemyGroupExpression>(TomlSerializer.Deserialize<BabelRushR.Core.Scenery.Objects.ISceneObjectExpression>("""
-            type = "enemy_group"
-            loot_table = { "$type" = "id" }
+            type = "core:enemy_group"
+            loot_table = { "$type" = "core:id" }
             """, options));
         Assert.Empty(Assert.IsType<DelayedRecordLootTableExpression>(emptyTables.LootTable).Tables);
 
         var omitted = Assert.IsType<EnemyGroupExpression>(TomlSerializer.Deserialize<BabelRushR.Core.Scenery.Objects.ISceneObjectExpression>("""
-            type = "enemy_group"
+            type = "core:enemy_group"
             """, options));
         Assert.Null(omitted.LootTable);
 
         Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<BabelRushR.Core.Scenery.Objects.ISceneObjectExpression>("""
-            type = "enemy_group"
+            type = "core:enemy_group"
             loot_table = "drop_a"
             """, options));
 
         Assert.Throws<TomlException>(() => TomlSerializer.Deserialize<BabelRushR.Core.Scenery.Objects.ISceneObjectExpression>("""
-            type = "enemy_group"
+            type = "core:enemy_group"
             loot_table = { tables = "drop_a" }
             """, options));
     }

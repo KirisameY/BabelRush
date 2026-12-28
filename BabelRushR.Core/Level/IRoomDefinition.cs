@@ -1,13 +1,11 @@
 using BabelRushR.Core.Common;
+using BabelRushR.Core.Common.Serializing;
 
 using KirisameY.Registration.Data;
 
-using Tomlyn.Serialization;
-
 namespace BabelRushR.Core.Level;
 
-[TomlPolymorphic]
-[TomlDerivedType(typeof(RecordRoomDefinition))]
+[TomlPolymorphicType]
 public interface IRoomDefinition
 {
     [Immutable] RegKey ID { get; }

@@ -1,14 +1,11 @@
 using BabelRushR.Core.Common;
-using BabelRushR.Core.Entity.Behaviors.ActionGraph;
+using BabelRushR.Core.Common.Serializing;
 
 using KirisameY.Registration.Data;
 
-using Tomlyn.Serialization;
-
 namespace BabelRushR.Core.Entity.Behaviors.Types;
 
-[TomlPolymorphic]
-[TomlDerivedType(typeof(ActionGraphBehaviorType), "action_graph")]
+[TomlPolymorphicType]
 public interface IEntityBehaviorType
 {
     [Immutable] RegKey ID { get; }

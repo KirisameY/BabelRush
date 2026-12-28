@@ -271,7 +271,7 @@ public class EntityBehaviorSerializationTests
             speed = 4.5
 
             [[behavior]]
-            "$type" = "test_advance"
+            "$type" = "pack:test_advance"
             id = "other:dash"
             speed = 12.0
             """);
@@ -306,7 +306,7 @@ public class EntityBehaviorSerializationTests
                     "data/behaviors/behaviors.toml",
                     """
                     [[behavior]]
-                    "$type" = "test_advance"
+                    "$type" = "pack:test_advance"
                     id = "march"
                     speed = 3.0
                     """)
@@ -338,7 +338,7 @@ public class EntityBehaviorSerializationTests
     }
 }
 
-[TomlBaseType<IEntityBehaviorType>("test_advance")]
+[TomlDerivedType<IEntityBehaviorType>("pack", "test_advance")]
 public sealed record TestAdvanceBehaviorType(RegKey ID, double Speed) : IEntityBehaviorType
 {
     public IEntityBehavior CreateBehavior() => new DelegateEntityBehavior((entity, delta) => entity.Position += Speed * delta);

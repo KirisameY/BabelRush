@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 
+using BabelRushR.Core.Common.Serializing;
 using BabelRushR.Core.GamePlay;
 
 using KirisameY.Registration.Data;
@@ -8,6 +9,7 @@ using Tomlyn.Serialization;
 
 namespace BabelRushR.Core.Loot;
 
+[TomlDerivedType<ILootTable>("core", "composite")]
 public sealed record CompositeLootTable(RegKey ID) : ILootTable
 {
     private bool _generating;

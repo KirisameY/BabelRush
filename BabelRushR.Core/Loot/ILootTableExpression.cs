@@ -1,9 +1,8 @@
-using Tomlyn.Serialization;
+using BabelRushR.Core.Common.Serializing;
 
 namespace BabelRushR.Core.Loot;
 
-[TomlPolymorphic]
-[TomlDerivedType(typeof(DelayedRecordLootTableExpression), "id")]
+[TomlPolymorphicType]
 public interface ILootTableExpression
 {
     IEnumerable<ILootTable> GetLootTables();

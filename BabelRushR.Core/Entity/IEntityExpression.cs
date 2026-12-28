@@ -1,13 +1,11 @@
+using BabelRushR.Core.Common.Serializing;
 using BabelRushR.Core.Scenery.Objects;
-
-using Tomlyn.Serialization;
 
 namespace BabelRushR.Core.Entity;
 
 public record EntityPlacement(IEntity Entity, double Offset) : SceneObjectPlacement(Entity, Offset);
 
-[TomlPolymorphic(TypeDiscriminatorPropertyName = "type")]
-[TomlDerivedType(typeof(DelayedRecordTypedEntityExpression), "id")]
+[TomlPolymorphicType(TypeDiscriminatorPropertyName = "type")]
 public interface IEntityExpression : ISceneObjectExpression
 {
     IEnumerable<EntityPlacement> CreateEntities();

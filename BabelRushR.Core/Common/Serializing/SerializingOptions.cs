@@ -3,6 +3,8 @@ using System.Collections.Immutable;
 using System.Reflection;
 using System.Text.Json;
 
+using KirisameY.Registration.Data;
+
 using Tomlyn;
 using Tomlyn.Serialization;
 
@@ -10,6 +12,8 @@ namespace BabelRushR.Core.Common.Serializing;
 
 public static class SerializingOptions
 {
+    public const string DefaultTypeDiscriminatorPropertyName = "$type";
+
     public static TomlSerializerOptions DefaultBeforeInitialize { get; } = TomlSerializerOptions.Default with
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
@@ -25,7 +29,7 @@ public static class SerializingOptions
     {
         if (Interlocked.Exchange(ref _initialized, true)) throw new InvalidOperationException("Already initialized");
 
-        var polymorphismMappings = CollectPolymorphismMappings();
+        var polymorphismFactories = CollectPolymorphismFactories();
         var converters = CollectConverters();
         var typeInfos = CollectTypeInfos();
 
@@ -33,14 +37,8 @@ public static class SerializingOptions
         {
             PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
             IndentSize = 4,
-            PolymorphismOptions = new()
-            {
-                DerivedTypeMappings           = polymorphismMappings,
-                TypeDiscriminatorPropertyName = "$type",
-                UnknownDerivedTypeHandling    = TomlUnknownDerivedTypeHandling.Fail
-            },
             Converters = [RegKeyConverter.Default, ..converters],
-            TypeInfoResolver = new TypeInfoResolver(typeInfos),
+            TypeInfoResolver = new CompositeTypeInfoResolver(typeInfos, polymorphismFactories),
         };
     }
 
@@ -69,81 +67,111 @@ public static class SerializingOptions
 
     #region Collect
 
-    private static FrozenDictionary<Type, IReadOnlyList<TomlDerivedType>> CollectPolymorphismMappings()
+    private static FrozenDictionary<Type, Func<TomlSerializerOptions, TomlTypeInfo>> CollectPolymorphismFactories()
     {
-        var mappings = new Dictionary<Type, List<TomlDerivedType>>();
+        var configs = CollectPolymorphismConfigs();
+        var factories = new Dictionary<Type, Func<TomlSerializerOptions, TomlTypeInfo>>(configs.Count);
+        foreach (var (baseType, config) in configs)
+        {
+            factories[baseType] = CreatePolymorphicTypeInfoFactory(baseType, config);
+        }
+        return factories.ToFrozenDictionary();
+    }
 
-        foreach (var derivedType in AttributedTypeScanner.FindTypesWithAttribute<TomlBaseTypeAttribute>())
+    private static FrozenDictionary<Type, PolymorphicBaseConfig> CollectPolymorphismConfigs()
+    {
+        var builders = new Dictionary<Type, PolymorphicBaseConfigBuilder>();
+
+        foreach (var baseType in AttributedTypeScanner.FindTypesWithAttribute<TomlPolymorphicTypeAttribute>())
+        {
+            if (!baseType.IsClass && !baseType.IsInterface)
+            {
+                throw new InvalidOperationException(
+                    $"TOML polymorphic base '{baseType.FullName}' must be a class or an interface.");
+            }
+
+            if (baseType.ContainsGenericParameters)
+            {
+                throw new InvalidOperationException(
+                    $"TOML polymorphic base '{baseType.FullName}' must not be an open generic type.");
+            }
+
+            var attr = baseType.GetCustomAttribute<TomlPolymorphicTypeAttribute>(inherit: false)!;
+            var discriminatorName = string.IsNullOrWhiteSpace(attr.TypeDiscriminatorPropertyName)
+                ? DefaultTypeDiscriminatorPropertyName
+                : attr.TypeDiscriminatorPropertyName;
+
+            builders[baseType] = new PolymorphicBaseConfigBuilder(baseType, discriminatorName);
+        }
+
+        foreach (var derivedType in AttributedTypeScanner.FindTypesWithAttribute<TomlDerivedTypeAttribute>())
         {
             AttributedTypeScanner.ValidateConcreteClass(derivedType, "TOML derived type");
 
-            foreach (var attribute in derivedType.GetCustomAttributes<TomlBaseTypeAttribute>(inherit: false))
+            foreach (var attribute in derivedType.GetCustomAttributes<TomlDerivedTypeAttribute>(inherit: false))
             {
                 var baseType = attribute.BaseType;
-                ValidatePolymorphicBase(baseType, derivedType);
-
-                if (string.IsNullOrWhiteSpace(attribute.Discriminator))
+                if (!builders.TryGetValue(baseType, out var builder))
                 {
                     throw new InvalidOperationException(
-                        $"TOML derived type '{derivedType.FullName}' has an empty discriminator for base '{baseType.FullName}'.");
+                        $"TOML derived type '{derivedType.FullName}' declares base '{baseType.FullName}', "
+                      + $"which is not marked with [{nameof(TomlPolymorphicTypeAttribute)}].");
                 }
 
-                AddDerivedTypeMapping(mappings, baseType, derivedType, attribute.Discriminator);
+                if (baseType == derivedType)
+                {
+                    throw new InvalidOperationException(
+                        $"TOML type '{derivedType.FullName}' cannot be registered as a derived type of itself.");
+                }
+
+                if (!baseType.IsAssignableFrom(derivedType))
+                {
+                    throw new InvalidOperationException(
+                        $"TOML type '{derivedType.FullName}' is not assignable to its declared base '{baseType.FullName}'.");
+                }
+
+                if (attribute.Discriminator is { } key)
+                {
+                    ValidateDiscriminatorKey(derivedType, baseType, key);
+                    builder.AddKeyed(key, derivedType);
+                }
+                else
+                {
+                    builder.SetDefault(derivedType);
+                }
             }
         }
 
-        var result = new Dictionary<Type, IReadOnlyList<TomlDerivedType>>(mappings.Count);
-        foreach (var (baseType, derivedTypes) in mappings)
+        var result = new Dictionary<Type, PolymorphicBaseConfig>(builders.Count);
+        foreach (var (baseType, builder) in builders)
         {
-            result[baseType] = [..derivedTypes];
+            result[baseType] = builder.Build();
         }
         return result.ToFrozenDictionary();
     }
 
-    private static void ValidatePolymorphicBase(Type baseType, Type derivedType)
+    private static void ValidateDiscriminatorKey(Type derivedType, Type baseType, RegKey key)
     {
-        // Tomlyn 只支持 class / interface 作为多态基类型。
-        if (!baseType.IsClass && !baseType.IsInterface)
+        if (string.IsNullOrWhiteSpace(key.NameSpace) || string.IsNullOrWhiteSpace(key.Key)
+         || key.NameSpace.Contains(':') || key.Key.Contains(':'))
         {
             throw new InvalidOperationException(
-                $"TOML polymorphic base '{baseType.FullName}' of '{derivedType.FullName}' must be a class or an interface.");
-        }
-
-        if (baseType.ContainsGenericParameters)
-        {
-            throw new InvalidOperationException(
-                $"TOML polymorphic base '{baseType.FullName}' of '{derivedType.FullName}' must not be an open generic type.");
-        }
-
-        if (baseType == derivedType)
-        {
-            throw new InvalidOperationException(
-                $"TOML type '{derivedType.FullName}' cannot be registered as a derived type of itself.");
-        }
-
-        if (!baseType.IsAssignableFrom(derivedType))
-        {
-            throw new InvalidOperationException(
-                $"TOML type '{derivedType.FullName}' is not assignable to its declared base '{baseType.FullName}'.");
+                $"TOML derived type '{derivedType.FullName}' has an invalid discriminator RegKey '{key}' for base '{baseType.FullName}'.");
         }
     }
 
-    private static void AddDerivedTypeMapping(
-        Dictionary<Type, List<TomlDerivedType>> mappings, Type baseType, Type derivedType, string discriminator)
+    private static Func<TomlSerializerOptions, TomlTypeInfo> CreatePolymorphicTypeInfoFactory(
+        Type baseType, PolymorphicBaseConfig config)
     {
-        if (!mappings.TryGetValue(baseType, out var derivedTypes))
-        {
-            mappings[baseType] = derivedTypes = [];
-        }
-
-        if (derivedTypes.Any(t => string.Equals(t.Discriminator, discriminator, StringComparison.Ordinal)))
-        {
-            throw new InvalidOperationException(
-                $"Multiple TOML derived types are registered with discriminator '{discriminator}' for base '{baseType.FullName}'.");
-        }
-
-        derivedTypes.Add(new TomlDerivedType(derivedType, discriminator));
+        var method = typeof(SerializingOptions)
+                    .GetMethod(nameof(CreatePolymorphicTypeInfoFactoryCore), BindingFlags.Static | BindingFlags.NonPublic)!
+                    .MakeGenericMethod(baseType);
+        return (Func<TomlSerializerOptions, TomlTypeInfo>)method.Invoke(null, [config])!;
     }
+
+    private static Func<TomlSerializerOptions, TomlTypeInfo> CreatePolymorphicTypeInfoFactoryCore<TBase>(
+        PolymorphicBaseConfig config)
+        => options => new RegKeyPolymorphicTypeInfo<TBase>(options, config);
 
     private static List<TomlConverter> CollectConverters()
     {
@@ -277,8 +305,65 @@ public static class SerializingOptions
     #endregion
 
 
-    private readonly struct TypeInfoResolver(FrozenDictionary<Type, Func<TomlSerializerOptions, TomlTypeInfo>> typeInfos) : ITomlTypeInfoResolver
+    private sealed class PolymorphicBaseConfigBuilder(Type baseType, string discriminatorPropertyName)
     {
-        public TomlTypeInfo? GetTypeInfo(Type type, TomlSerializerOptions options) => typeInfos.GetValueOrDefault(type)?.Invoke(options);
+        private readonly Dictionary<RegKey, Type> _derivedTypeByKey = [];
+        private readonly Dictionary<Type, RegKey> _keyByDerivedType = [];
+        private Type? _defaultDerivedType;
+
+        public void AddKeyed(RegKey key, Type derivedType)
+        {
+            if (_derivedTypeByKey.ContainsKey(key))
+            {
+                throw new InvalidOperationException(
+                    $"Multiple TOML derived types are registered with discriminator '{key}' for base '{baseType.FullName}'.");
+            }
+
+            if (_keyByDerivedType.ContainsKey(derivedType))
+            {
+                throw new InvalidOperationException(
+                    $"TOML derived type '{derivedType.FullName}' is registered more than once with a discriminator for base '{baseType.FullName}'.");
+            }
+
+            _derivedTypeByKey[key] = derivedType;
+            _keyByDerivedType[derivedType] = key;
+        }
+
+        public void SetDefault(Type derivedType)
+        {
+            if (_defaultDerivedType is not null)
+            {
+                throw new InvalidOperationException(
+                    $"Multiple default TOML derived types are registered for base '{baseType.FullName}'.");
+            }
+
+            _defaultDerivedType = derivedType;
+        }
+
+        public PolymorphicBaseConfig Build() => new(
+            baseType,
+            discriminatorPropertyName,
+            _derivedTypeByKey.ToFrozenDictionary(),
+            _keyByDerivedType.ToFrozenDictionary(),
+            _defaultDerivedType);
+    }
+
+    private sealed class CompositeTypeInfoResolver(
+        FrozenDictionary<Type, Func<TomlSerializerOptions, TomlTypeInfo>> explicitTypeInfos,
+        FrozenDictionary<Type, Func<TomlSerializerOptions, TomlTypeInfo>> polymorphicTypeInfos,
+        Type? excludedExplicitType = null) : ITomlTypeInfoResolver, IExplicitExcludingTypeInfoResolver
+    {
+        public TomlTypeInfo? GetTypeInfo(Type type, TomlSerializerOptions options)
+        {
+            if (type != excludedExplicitType && explicitTypeInfos.TryGetValue(type, out var explicitFactory))
+                return explicitFactory(options);
+
+            return polymorphicTypeInfos.TryGetValue(type, out var polymorphicFactory)
+                ? polymorphicFactory(options)
+                : null;
+        }
+
+        public ITomlTypeInfoResolver ExcludeExplicit(Type excludedType) =>
+            new CompositeTypeInfoResolver(explicitTypeInfos, polymorphicTypeInfos, excludedType);
     }
 }

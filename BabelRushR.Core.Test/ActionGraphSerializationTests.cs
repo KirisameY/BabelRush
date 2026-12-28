@@ -22,7 +22,7 @@ public class ActionGraphSerializationTests
     {
         const string toml = """
                             [[behavior]]
-                            "$type" = "action_graph"
+                            "$type" = "core:action_graph"
                             id = "goblin_ai"
                             entry = "slash"
 
@@ -30,7 +30,7 @@ public class ActionGraphSerializationTests
                             target = "enrage"
                             trigger_mode = "once"
                             [behavior.interrupts.when]
-                            "$type" = "hp_below"
+                            "$type" = "core:hp_below"
                             ratio = 0.5
 
                             [[behavior.nodes]]
@@ -39,7 +39,7 @@ public class ActionGraphSerializationTests
                             action = { type = "core:attack", value = 6 }
 
                             [behavior.nodes.next]
-                            "$type" = "weighted_random"
+                            "$type" = "core:weighted_random"
                             max_consecutive = 2
                             [[behavior.nodes.next.choices]]
                             target = "slash"
@@ -52,7 +52,7 @@ public class ActionGraphSerializationTests
                             target = "enrage"
                             trigger_mode = "edge"
                             [behavior.nodes.interrupts.when]
-                            "$type" = "hp_below"
+                            "$type" = "core:hp_below"
                             ratio = 0.3
 
                             [[behavior.nodes.interrupts]]
@@ -61,14 +61,14 @@ public class ActionGraphSerializationTests
                             trigger_mode = "cooldown"
                             cooldown = 4.0
                             [behavior.nodes.interrupts.when]
-                            "$type" = "all"
+                            "$type" = "core:all"
                             [[behavior.nodes.interrupts.when.conditions]]
-                            "$type" = "hp_below"
+                            "$type" = "core:hp_below"
                             value = 80
                             [[behavior.nodes.interrupts.when.conditions]]
-                            "$type" = "not"
+                            "$type" = "core:not"
                             [behavior.nodes.interrupts.when.conditions.condition]
-                            "$type" = "hp_below"
+                            "$type" = "core:hp_below"
                             value = 20
 
                             [[behavior.nodes]]
@@ -83,7 +83,7 @@ public class ActionGraphSerializationTests
                             duration = 1.0
                             action = { type = "core:idle" }
                             [behavior.nodes.next]
-                            "$type" = "stop"
+                            "$type" = "core:stop"
 
                             [[behavior.nodes]]
                             id = "enrage"
@@ -92,17 +92,17 @@ public class ActionGraphSerializationTests
                             action = { type = "core:attack", value = 10 }
 
                             [behavior.nodes.next]
-                            "$type" = "conditional"
+                            "$type" = "core:conditional"
                             fallback = "rest"
                             [[behavior.nodes.next.branches]]
                             target = "slash"
                             [behavior.nodes.next.branches.when]
-                            "$type" = "any"
+                            "$type" = "core:any"
                             [[behavior.nodes.next.branches.when.conditions]]
-                            "$type" = "hp_below"
+                            "$type" = "core:hp_below"
                             ratio = 0.25
                             [[behavior.nodes.next.branches.when.conditions]]
-                            "$type" = "hp_below"
+                            "$type" = "core:hp_below"
                             value = 10
                             """;
 
@@ -153,11 +153,11 @@ public class ActionGraphSerializationTests
     }
 
     [Fact]
-    public void External_TomlBaseType_Coexists_With_Core_TomlDerivedType()
+    public void External_DerivedType_Coexists_With_Core_DerivedType_And_Resolves_Default_Namespace()
     {
         const string toml = """
                             [[behavior]]
-                            "$type" = "action_graph"
+                            "$type" = "core:action_graph"
                             id = "ext_ai"
                             entry = "a"
 
@@ -172,7 +172,7 @@ public class ActionGraphSerializationTests
                             duration = 1.0
                             action = { type = "core:idle" }
                             [behavior.nodes.next]
-                            "$type" = "test_external_fixed"
+                            "$type" = "pack:test_external_fixed"
                             target = "b"
 
                             [[behavior.nodes]]
@@ -180,7 +180,7 @@ public class ActionGraphSerializationTests
                             duration = 1.0
                             action = { type = "core:attack", value = 2 }
                             [behavior.nodes.next]
-                            "$type" = "stop"
+                            "$type" = "core:stop"
                             """;
 
         var options = SerializingOptions.WithDefaultNamespace("pack") with
@@ -209,7 +209,7 @@ public class ActionGraphSerializationTests
                     "data/behaviors/ai.toml",
                     """
                     [[behavior]]
-                    "$type" = "action_graph"
+                    "$type" = "core:action_graph"
                     id = "slime_ai"
                     entry = "poke"
 
@@ -217,7 +217,7 @@ public class ActionGraphSerializationTests
                     target = "rage"
                     trigger_mode = "once"
                     [behavior.interrupts.when]
-                    "$type" = "hp_below"
+                    "$type" = "core:hp_below"
                     ratio = 0.5
 
                     [[behavior.nodes]]
@@ -284,7 +284,7 @@ public class ActionGraphSerializationTests
     {
         const string toml = """
                             [[behavior]]
-                            "$type" = "action_graph"
+                            "$type" = "core:action_graph"
                             id = "bad_transition_line"
                             entry = "first"
 
@@ -331,13 +331,13 @@ public class ActionGraphSerializationTests
     }
 }
 
-[TomlBaseType<IActionCondition>("test_external_always")]
+[TomlDerivedType<IActionCondition>("pack", "test_external_always")]
 public sealed record ExternalAlwaysCondition : IActionCondition
 {
     public bool Evaluate(ActionGraphContext ctx) => true;
 }
 
-[TomlBaseType<IActionTransition>("test_external_fixed")]
+[TomlDerivedType<IActionTransition>("pack", "test_external_fixed")]
 public sealed record ExternalFixedTransition(string Target) : IActionTransition
 {
     public string? SelectNext(ActionGraphContext ctx) => Target;

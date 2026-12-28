@@ -1,11 +1,10 @@
 ﻿using System.Collections.Immutable;
 
+using BabelRushR.Core.Common.Serializing;
 using BabelRushR.Core.EntityAction;
 using BabelRushR.Core.EntityAction.Types;
 
 using KirisameY.Registration.Data;
-
-using Tomlyn.Serialization;
 
 namespace BabelRushR.Core.Card.Types;
 
@@ -22,6 +21,7 @@ public record RecordCardType(
     public ICard CreateCard() => new RecordTypedCard(this);
 }
 
+[TomlDerivedType<ICardType>]
 public record DelayedRecordCardType(
     RegKey ID,
     int Cost,

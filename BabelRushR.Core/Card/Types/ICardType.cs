@@ -1,11 +1,10 @@
-﻿using KirisameY.Registration.Data;
+﻿using BabelRushR.Core.Common.Serializing;
 
-using Tomlyn.Serialization;
+using KirisameY.Registration.Data;
 
 namespace BabelRushR.Core.Card.Types;
 
-[TomlPolymorphic]
-[TomlDerivedType(typeof(DelayedRecordCardType))]
+[TomlPolymorphicType]
 public interface ICardType
 {
     RegKey ID { get; }

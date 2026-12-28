@@ -1,9 +1,11 @@
+using BabelRushR.Core.Common.Serializing;
 using BabelRushR.Core.GamePlay;
 
 using KirisameY.Registration.Data;
 
 namespace BabelRushR.Core.Loot;
 
+[TomlDerivedType<ILootTable>("core", "card_choice")]
 public sealed record CardChoiceLootTable(
     RegKey ID,
     RegKey CardPool,

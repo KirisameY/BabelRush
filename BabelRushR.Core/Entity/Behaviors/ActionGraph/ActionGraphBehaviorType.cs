@@ -1,11 +1,13 @@
 using System.Collections.Immutable;
 
+using BabelRushR.Core.Common.Serializing;
 using BabelRushR.Core.Entity.Behaviors.Types;
 
 using KirisameY.Registration.Data;
 
 namespace BabelRushR.Core.Entity.Behaviors.ActionGraph;
 
+[TomlDerivedType<IEntityBehaviorType>("core", "action_graph")]
 public sealed record ActionGraphBehaviorType(
     RegKey ID,
     string Entry,

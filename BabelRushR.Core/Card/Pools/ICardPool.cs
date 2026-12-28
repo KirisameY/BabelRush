@@ -1,15 +1,11 @@
 using BabelRushR.Core.Common;
+using BabelRushR.Core.Common.Serializing;
 
 using KirisameY.Registration.Data;
 
-using Tomlyn.Serialization;
-
 namespace BabelRushR.Core.Card.Pools;
 
-[TomlPolymorphic]
-[TomlDerivedType(typeof(ExplicitCardPool), "explicit")]
-[TomlDerivedType(typeof(FilterCardPool), "filter")]
-[TomlDerivedType(typeof(MergedCardPool), "merged")]
+[TomlPolymorphicType]
 public interface ICardPool
 {
     [Immutable] RegKey ID { get; }

@@ -42,7 +42,7 @@ public class RoomDefinitionTests
                             offset = 10.0
 
                             [contents.object]
-                            type = "enemy_group"
+                            type = "core:enemy_group"
                             trigger_offset = 2.0
                             trigger_range_offset = -1.5
 
@@ -50,21 +50,21 @@ public class RoomDefinitionTests
                             offset = 5.0
 
                             [contents.object.enemies.entity]
-                            type = "id"
+                            type = "core:id"
                             id = "slime"
 
                             [[contents.object.enemies]]
                             offset = 8.0
 
                             [contents.object.enemies.entity]
-                            type = "id"
+                            type = "core:id"
                             id = "other:goblin"
 
                             [[contents]]
                             offset = 30.0
 
                             [contents.object]
-                            type = "entity.id"
+                            type = "core:entity.id"
                             id = "chest"
                             """;
 
@@ -116,13 +116,13 @@ public class RoomDefinitionTests
                                         offset = 4.0
 
                                         [contents.object]
-                                        type = "enemy_group"
+                                        type = "core:enemy_group"
 
                                         [[contents.object.enemies]]
                                         offset = 3.0
 
                                         [contents.object.enemies.entity]
-                                        type = "id"
+                                        type = "core:id"
                                         id = "slime"
                                         """;
 

@@ -231,7 +231,7 @@ public class CardPoolTests
             new PackSpec("pool-pack-e2e")
                .WithFile("/data/card_pools/pools.toml", """
                                                         [[card_pool]]
-                                                        "$type" = "explicit"
+                                                        "$type" = "core:explicit"
                                                         id = "starter"
 
                                                         [[card_pool.cards]]
@@ -242,13 +242,13 @@ public class CardPoolTests
                                                         card = "defense"
 
                                                         [[card_pool]]
-                                                        "$type" = "filter"
+                                                        "$type" = "core:filter"
                                                         id = "attacks"
                                                         include_tags = "attack"
                                                         exclude_tags = ["cursed", "special"]
 
                                                         [[card_pool]]
-                                                        "$type" = "merged"
+                                                        "$type" = "core:merged"
                                                         id = "mixed"
 
                                                         [[card_pool.pools]]

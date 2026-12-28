@@ -1,15 +1,10 @@
-﻿using BabelRushR.Core.Battle;
-using BabelRushR.Core.Entity;
-
-using Tomlyn.Serialization;
+﻿using BabelRushR.Core.Common.Serializing;
 
 namespace BabelRushR.Core.Scenery.Objects;
 
 public record SceneObjectPlacement(ISceneObject Object, double Offset);
 
-[TomlPolymorphic(TypeDiscriminatorPropertyName = "type")]
-[TomlDerivedType(typeof(DelayedRecordTypedEntityExpression), "entity.id")]
-[TomlDerivedType(typeof(EnemyGroupExpression), "enemy_group")]
+[TomlPolymorphicType(TypeDiscriminatorPropertyName = "type")]
 public interface ISceneObjectExpression
 {
     IEnumerable<SceneObjectPlacement> CreateObjects();

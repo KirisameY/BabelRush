@@ -1,11 +1,13 @@
 using System.Collections.Immutable;
 
+using BabelRushR.Core.Common.Serializing;
 using BabelRushR.Core.Entity;
 using BabelRushR.Core.Loot;
 using BabelRushR.Core.Scenery.Objects;
 
 namespace BabelRushR.Core.Battle;
 
+[TomlDerivedType<ISceneObjectExpression>("core", "enemy_group")]
 public sealed record EnemyGroupExpression(
     ImmutableList<EnemyGroupExpression.Entry>? Enemies = null,
     ILootTableExpression? LootTable = null,

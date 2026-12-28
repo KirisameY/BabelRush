@@ -1,14 +1,10 @@
 using System.Collections.Immutable;
 
-using Tomlyn.Serialization;
+using BabelRushR.Core.Common.Serializing;
 
 namespace BabelRushR.Core.Entity.Behaviors.ActionGraph;
 
-[TomlPolymorphic]
-[TomlDerivedType(typeof(FixedActionTransition), "fixed")]
-[TomlDerivedType(typeof(WeightedRandomActionTransition), "weighted_random")]
-[TomlDerivedType(typeof(ConditionalActionTransition), "conditional")]
-[TomlDerivedType(typeof(StopActionTransition), "stop")]
+[TomlPolymorphicType]
 public interface IActionTransition
 {
     string? SelectNext(ActionGraphContext ctx);
@@ -16,6 +12,7 @@ public interface IActionTransition
     IEnumerable<string> ReferencedNodeIds { get; }
 }
 
+[TomlDerivedType<IActionTransition>("core", "fixed")]
 public sealed record FixedActionTransition(string Target) : IActionTransition
 {
     public string SelectNext(ActionGraphContext ctx) => Target;
@@ -25,6 +22,7 @@ public sealed record FixedActionTransition(string Target) : IActionTransition
 
 public readonly record struct WeightedTransitionChoice(string Target, double Weight);
 
+[TomlDerivedType<IActionTransition>("core", "weighted_random")]
 public sealed record WeightedRandomActionTransition(
     ImmutableList<WeightedTransitionChoice>? Choices = null,
     int? MaxConsecutive = null,
@@ -63,6 +61,7 @@ public sealed record WeightedRandomActionTransition(
 
 public sealed record ConditionalTransitionBranch(IActionCondition When, string Target);
 
+[TomlDerivedType<IActionTransition>("core", "conditional")]
 public sealed record ConditionalActionTransition(
     ImmutableList<ConditionalTransitionBranch>? Branches = null,
     string? Fallback = null) : IActionTransition
@@ -82,6 +81,7 @@ public sealed record ConditionalActionTransition(
         Fallback is null ? Branches.Select(b => b.Target) : [.. Branches.Select(b => b.Target), Fallback];
 }
 
+[TomlDerivedType<IActionTransition>("core", "stop")]
 public sealed record StopActionTransition : IActionTransition
 {
     public string? SelectNext(ActionGraphContext ctx) => null;

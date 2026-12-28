@@ -1,13 +1,38 @@
+using KirisameY.Registration.Data;
+
 namespace BabelRushR.Core.Common.Serializing;
 
-[AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
-public class TomlBaseTypeAttribute(Type baseType, string discriminator) : Attribute
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Interface, Inherited = false)]
+public sealed class TomlPolymorphicTypeAttribute : Attribute
 {
-    public Type BaseType => baseType;
-    public string Discriminator => discriminator;
+    public string? TypeDiscriminatorPropertyName { get; init; }
 }
 
-public class TomlBaseTypeAttribute<TBase>(string discriminator) : TomlBaseTypeAttribute(typeof(TBase), discriminator);
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
+public class TomlDerivedTypeAttribute : Attribute
+{
+    public TomlDerivedTypeAttribute(Type baseType)
+    {
+        BaseType = baseType;
+    }
+
+    public TomlDerivedTypeAttribute(Type baseType, string nameSpace, string key)
+    {
+        BaseType = baseType;
+        Discriminator = RegKey.From(nameSpace, key);
+    }
+
+    public Type BaseType { get; }
+    public RegKey? Discriminator { get; }
+}
+
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
+public sealed class TomlDerivedTypeAttribute<TBase> : TomlDerivedTypeAttribute
+{
+    public TomlDerivedTypeAttribute() : base(typeof(TBase)) { }
+
+    public TomlDerivedTypeAttribute(string nameSpace, string key) : base(typeof(TBase), nameSpace, key) { }
+}
 
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public class TomlConverterForAttribute : Attribute;

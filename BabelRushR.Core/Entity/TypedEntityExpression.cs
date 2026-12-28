@@ -1,4 +1,6 @@
+using BabelRushR.Core.Common.Serializing;
 using BabelRushR.Core.Entity.Types;
+using BabelRushR.Core.Scenery.Objects;
 
 using KirisameY.Registration.Data;
 
@@ -15,6 +17,8 @@ public sealed record RecordTypedEntityExpression(IEntityType Type) : TypedEntity
     protected override IEntityType EntityType => Type;
 }
 
+[TomlDerivedType<ISceneObjectExpression>("core", "entity.id")]
+[TomlDerivedType<IEntityExpression>("core", "id")]
 public sealed record DelayedRecordTypedEntityExpression(RegKey Id) : TypedEntityExpression
 {
     protected override IEntityType EntityType => Types.EntityType.Registry[Id];

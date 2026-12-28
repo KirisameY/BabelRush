@@ -1,6 +1,7 @@
 using System.Collections.Immutable;
 
 using BabelRushR.Core.Card.Types;
+using BabelRushR.Core.Common.Serializing;
 
 using KirisameY.Registration.Data;
 
@@ -8,6 +9,7 @@ using Tomlyn.Serialization;
 
 namespace BabelRushR.Core.Card.Pools;
 
+[TomlDerivedType<ICardPool>("core", "filter")]
 public sealed record FilterCardPool(RegKey ID) : ICardPool
 {
     private ICardPool? _cachedSource;

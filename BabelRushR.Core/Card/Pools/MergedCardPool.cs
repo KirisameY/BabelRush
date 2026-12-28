@@ -1,11 +1,13 @@
 using System.Collections.Immutable;
 
 using BabelRushR.Core.Card.Types;
+using BabelRushR.Core.Common.Serializing;
 
 using KirisameY.Registration.Data;
 
 namespace BabelRushR.Core.Card.Pools;
 
+[TomlDerivedType<ICardPool>("core", "merged")]
 public sealed record MergedCardPool(
     RegKey ID,
     ImmutableList<MergedCardPool.Entry>? Pools = null
