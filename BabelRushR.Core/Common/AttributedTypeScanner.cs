@@ -117,10 +117,9 @@ public static class AttributedTypeScanner
         foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
         {
             if (assembly.IsDynamic) continue;
-            // 同进程重复加载（如测试）时，跳过不在本轮顺序表中的旧包 ALC，避免跨轮污染。
-            if (packOrder is not null
-             && AssemblyLoadContext.GetLoadContext(assembly) is PackAssemblyLoadContext packCtx
-             && !packOrder.ContainsKey(packCtx))
+            // 仅扫描本轮顺序表中的内容包 ALC；未处于包加载会话或不在表中的旧包 ALC 一律跳过，避免跨轮污染。
+            if (AssemblyLoadContext.GetLoadContext(assembly) is PackAssemblyLoadContext packCtx
+             && (packOrder is null || !packOrder.ContainsKey(packCtx)))
             {
                 continue;
             }
