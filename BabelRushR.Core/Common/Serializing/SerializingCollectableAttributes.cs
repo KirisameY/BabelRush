@@ -9,20 +9,14 @@ public sealed class TomlPolymorphicTypeAttribute : Attribute
 }
 
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
-public class TomlDerivedTypeAttribute : Attribute
+public class TomlDerivedTypeAttribute(Type baseType) : Attribute
 {
-    public TomlDerivedTypeAttribute(Type baseType)
+    public TomlDerivedTypeAttribute(Type baseType, string nameSpace, string key) : this(baseType)
     {
-        BaseType = baseType;
-    }
-
-    public TomlDerivedTypeAttribute(Type baseType, string nameSpace, string key)
-    {
-        BaseType = baseType;
         Discriminator = RegKey.From(nameSpace, key);
     }
 
-    public Type BaseType { get; }
+    public Type BaseType => baseType;
     public RegKey? Discriminator { get; }
 }
 
