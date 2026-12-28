@@ -1,5 +1,6 @@
 ﻿using System.Collections.Immutable;
 
+using BabelRushR.Core.Common.Serializing;
 using BabelRushR.Core.Entity.Behaviors.Types;
 
 using KirisameY.Registration.Data;
@@ -13,6 +14,7 @@ public record RecordEntityType(RegKey ID, int MaxHP, params ImmutableList<IEntit
     public IEntity CreateEntity() => new RecordTypedEntity(this);
 }
 
+[TomlDerivedType<IEntityType>("core", "record")]
 public record DelayedRecordEntityType(RegKey ID, int MaxHP) : IEntityType
 {
     [TomlSingleOrArray]

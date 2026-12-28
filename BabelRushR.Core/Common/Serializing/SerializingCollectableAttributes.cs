@@ -1,3 +1,5 @@
+using JetBrains.Annotations;
+
 using KirisameY.Registration.Data;
 
 namespace BabelRushR.Core.Common.Serializing;
@@ -23,6 +25,7 @@ public class TomlDerivedTypeAttribute(Type baseType, string nameSpace, string ke
 }
 
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
+[MeansImplicitUse]
 public sealed class TomlDerivedTypeAttribute<TBase>(string nameSpace, string key)
     : TomlDerivedTypeAttribute(typeof(TBase), nameSpace, key);
 

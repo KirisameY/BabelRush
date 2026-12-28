@@ -3,7 +3,7 @@ using BabelRushR.Core.Entity.Actions;
 
 namespace BabelRushR.Core.EntityAction;
 
-[TomlPolymorphicType<DelayedRecordTypedEntityActionExpression>]
+[TomlPolymorphicType(TypeDiscriminatorPropertyName = "type")]
 public interface IEntityActionExpression
 {
     IEntityAction CreateAction();

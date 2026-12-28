@@ -36,7 +36,7 @@ public class ActionGraphSerializationTests
                             [[behavior.nodes]]
                             id = "slash"
                             duration = 2.5
-                            action = { id = "core:attack", value = 6 }
+                            action = { type = "core:id", id = "core:attack", value = 6 }
 
                             [behavior.nodes.next]
                             "$type" = "core:weighted_random"
@@ -74,14 +74,14 @@ public class ActionGraphSerializationTests
                             [[behavior.nodes]]
                             id = "combo"
                             duration = 1.5
-                            action = { id = "core:attack", value = 4 }
+                            action = { type = "core:id", id = "core:attack", value = 4 }
                             next = "rest"
                             interruptible = false
 
                             [[behavior.nodes]]
                             id = "rest"
                             duration = 1.0
-                            action = { id = "core:idle" }
+                            action = { type = "core:id", id = "core:idle" }
                             [behavior.nodes.next]
                             "$type" = "core:stop"
 
@@ -89,7 +89,7 @@ public class ActionGraphSerializationTests
                             id = "enrage"
                             duration = 2.0
                             interruptible = false
-                            action = { id = "core:attack", value = 10 }
+                            action = { type = "core:id", id = "core:attack", value = 10 }
 
                             [behavior.nodes.next]
                             "$type" = "core:conditional"
@@ -171,7 +171,7 @@ public class ActionGraphSerializationTests
                             [[behavior.nodes]]
                             id = "a"
                             duration = 1.0
-                            action = { id = "core:idle" }
+                            action = { type = "core:id", id = "core:idle" }
                             [behavior.nodes.next]
                             "$type" = "pack:test_external_fixed"
                             target = "b"
@@ -179,7 +179,7 @@ public class ActionGraphSerializationTests
                             [[behavior.nodes]]
                             id = "b"
                             duration = 1.0
-                            action = { id = "core:attack", value = 2 }
+                            action = { type = "core:id", id = "core:attack", value = 2 }
                             [behavior.nodes.next]
                             "$type" = "core:stop"
                             """;
@@ -224,20 +224,20 @@ public class ActionGraphSerializationTests
                     [[behavior.nodes]]
                     id = "poke"
                     duration = 2.0
-                    action = { id = "core:attack", value = 5 }
+                    action = { type = "core:id", id = "core:attack", value = 5 }
                     next = "wait"
 
                     [[behavior.nodes]]
                     id = "wait"
                     duration = 1.0
-                    action = { id = "core:idle" }
+                    action = { type = "core:id", id = "core:idle" }
                     next = "poke"
 
                     [[behavior.nodes]]
                     id = "rage"
                     duration = 1.0
                     interruptible = false
-                    action = { id = "core:attack", value = 12 }
+                    action = { type = "core:id", id = "core:attack", value = 12 }
                     next = "wait"
                     """)
                .WithFile(
@@ -292,13 +292,13 @@ public class ActionGraphSerializationTests
                             [[behavior.nodes]]
                             id = "first"
                             duration = 1.0
-                            action = { "$type" = "core:id", id = "core:idle" }
+                            action = { type = "core:id", id = "core:idle" }
                             next = "second"
 
                             [[behavior.nodes]]
                             id = "second"
                             duration = 1.0
-                            action = { id = "core:idle" }
+                            action = { type = "core:id", id = "core:idle" }
                             [behavior.nodes.next]
                             "$type" = "does_not_exist"
                             """;
