@@ -133,18 +133,33 @@ public class EntityActionExpressionTests
     }
 
     [Fact]
-    public void Record_Resolve_CreatePendingAction_And_Custom_ActionGraph_Node_Execute()
+    public void Delayed_CreatePendingAction_Caches_Lookup_And_Custom_ActionGraph_Node_Executes()
     {
-        using (RegistryTestAccessor.FreezeTemporarily(EntityActionType.Registry))
+        using (RegistryTestAccessor.IsolateEntries(EntityActionType.Registry))
         {
-            var delayed = new DelayedRecordTypedEntityActionExpression(ConstantEntityActionTypes.Attack.ID, 5);
-            var resolved = delayed.Resolve();
-            Assert.Equal(ConstantEntityActionTypes.Attack, resolved.Type);
-            Assert.Equal(5, resolved.Value);
+            var customId = RegKey.From("pack", "cached_action");
+            var firstType = new ValuedDelegateEntityActionType(customId, static (_, _, _) => { });
+            var secondType = new DelegateEntityActionType(RegKey.From("pack", "replaced_action"), static (_, _) => { });
+            RegistryTestAccessor.SetEntry(EntityActionType.Registry, customId, firstType);
 
-            var pending = resolved.CreatePendingAction(2.0);
-            Assert.Equal(5, Assert.IsAssignableFrom<IValuedEntityAction>(pending.Action).Value.Value);
-            Assert.Equal(2.0, pending.Duration, 6);
+            var delayed = new DelayedRecordTypedEntityActionExpression(customId, 5);
+            using (RegistryTestAccessor.FreezeTemporarily(EntityActionType.Registry))
+            {
+                var pending = delayed.CreatePendingAction(2.0);
+                var firstAction = Assert.IsAssignableFrom<IValuedEntityAction>(pending.Action);
+                Assert.Equal(customId, firstAction.TypeID);
+                Assert.Equal(5, firstAction.Value.Value);
+                Assert.Equal(2.0, pending.Duration, 6);
+            }
+
+            // 替换注册表条目后再次创建，应仍复用首次懒初始化缓存的 ActionType。
+            RegistryTestAccessor.SetEntry(EntityActionType.Registry, customId, secondType);
+            using (RegistryTestAccessor.FreezeTemporarily(EntityActionType.Registry))
+            {
+                var cachedAction = Assert.IsAssignableFrom<IValuedEntityAction>(delayed.CreateAction());
+                Assert.Equal(customId, cachedAction.TypeID);
+                Assert.Equal(5, cachedAction.Value.Value);
+            }
         }
 
         // 自定义 IEntityActionExpression 节点不依赖 EntityActionType.Registry，无需冻结注册表即可执行。

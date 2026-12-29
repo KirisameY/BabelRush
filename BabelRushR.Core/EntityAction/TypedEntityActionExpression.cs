@@ -22,7 +22,5 @@ public sealed record RecordTypedEntityActionExpression(IEntityActionType Type, i
 public sealed record DelayedRecordTypedEntityActionExpression(RegKey Id, int Value = 0)
     : TypedEntityActionExpression(Value)
 {
-    protected override IEntityActionType ActionType => EntityActionType.Registry[Id];
-
-    public RecordTypedEntityActionExpression Resolve() => new(ActionType, Value);
+    protected override IEntityActionType ActionType => field ??= EntityActionType.Registry[Id];
 }

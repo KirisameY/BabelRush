@@ -88,13 +88,10 @@ public sealed record BakedActionGraph(
                                   .Select(r => BakeRule($"node '{node.Id}'", r.When, r.Target, r.TriggerMode, r.Cooldown, r.AllowSelfRetrigger))
                                   .ToImmutableArray();
 
-            var action = node.Action is DelayedRecordTypedEntityActionExpression delayed
-                ? delayed.Resolve()
-                : node.Action;
             bakedNodes[node.Id] = new BakedActionGraphNode(
                 node.Id,
                 node.Duration,
-                action,
+                node.Action,
                 node.Next,
                 beforeGlobal,
                 afterGlobal,

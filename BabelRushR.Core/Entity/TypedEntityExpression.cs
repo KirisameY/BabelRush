@@ -21,5 +21,5 @@ public sealed record RecordTypedEntityExpression(IEntityType Type) : TypedEntity
 [TomlDerivedType<IEntityExpression>("core", "id")]
 public sealed record DelayedRecordTypedEntityExpression(RegKey Id) : TypedEntityExpression
 {
-    protected override IEntityType EntityType => Types.EntityType.Registry[Id];
+    protected override IEntityType EntityType => field ??= Types.EntityType.Registry[Id];
 }

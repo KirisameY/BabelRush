@@ -33,13 +33,7 @@ public record DelayedRecordCardType(
 
     IReadOnlySet<RegKey> ICardType.Tags => Tags;
 
-    private RecordCardType FinalType => field ??= new(
-        ID,
-        Cost,
-        [.. Actions.Select(static action => action is DelayedRecordTypedEntityActionExpression delayed
-            ? delayed.Resolve()
-            : action)],
-        Tags);
+    private RecordCardType FinalType => field ??= new(ID, Cost, [.. Actions], Tags);
 
     public ICard CreateCard() => new RecordTypedCard(FinalType);
 }
