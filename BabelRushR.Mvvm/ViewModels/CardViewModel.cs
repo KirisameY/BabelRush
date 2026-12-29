@@ -29,4 +29,8 @@ public class CardViewModel(ICard card) : ViewModelBase<CardViewModel>(card, Reac
     public IReadOnlyNotifiableList<EntityActionViewModel> Actions => field ??= CollectionWrapper.List(
         card.Actions, action => new EntityActionViewModel(action), Track
     );
+
+    public IReadOnlyNotifiableList<CardFeatureViewModel> Features => field ??= CollectionWrapper.List(
+        card.Features, feature => new CardFeatureViewModel(feature), Track
+    );
 }

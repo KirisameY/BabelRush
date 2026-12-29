@@ -311,7 +311,8 @@ AppViewModel（不拥有 IApp）
       │    │          └── ISceneObject ──► PlainSceneObjectViewModel
       │    ├── CardDeck (CardDeckViewModel)
       │    │    └── HandPile: IReadOnlyNotifiableList<CardViewModel>
-      │    │         └── Actions: IReadOnlyNotifiableList<EntityActionViewModel>
+      │    │         ├── Actions: IReadOnlyNotifiableList<EntityActionViewModel>
+      │    │         └── Features: IReadOnlyNotifiableList<CardFeatureViewModel>
       │    └── CurrentOverlay: IGamePlayOverlayViewModel?（由 GamePlayOverlayViewModels.Dispatch 创建）
       │         └── BattleSettlementViewModel
       │              ├── Rewards: IReadOnlyNotifiableList<BattleRewardViewModel>
