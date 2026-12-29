@@ -3,6 +3,7 @@
 [ext_resource type="Script" uid="uid://g56ilja5ciw2" path="res://GUI/Cards/CardUI.cs" id="1_d3n6d"]
 [ext_resource type="PackedScene" uid="uid://4j0dp1wb1so6" path="res://GUI/Cards/Components/CardCostUI.tscn" id="2_8en22"]
 [ext_resource type="PackedScene" uid="uid://b4ksx561kc08v" path="res://GUI/Cards/Components/CardActionsUI.tscn" id="3_3g3dy"]
+[ext_resource type="PackedScene" path="res://GUI/Cards/Components/CardFeaturesUI.tscn" id="4_features"]
 
 [sub_resource type="LabelSettings" id="LabelSettings_1vivr"]
 outline_size = 4
@@ -64,3 +65,15 @@ offset_top = 26.0
 offset_right = 19.0
 offset_bottom = 42.0
 mouse_filter = 1
+
+[node name="Features" parent="." instance=ExtResource("4_features")]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -27.0
+offset_top = 26.0
+offset_right = -3.0
+offset_bottom = 50.0
+grow_horizontal = 0
+mouse_filter = 2

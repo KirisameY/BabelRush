@@ -344,7 +344,8 @@ AppViewModel（不拥有 IApp）
 
 - **`DataBinding.Binder`**：全局单例，注册了 `NotifiableCollectionSourceEndpointResolver` 以支持可通知集合，并注册了 `ContainerCollectionTargetEndpointResolver`（[ContainerCollectionTargetEndpointResolver.cs](../BabelRush/Binding/ContainerCollectionTargetEndpointResolver.cs)）以支持将 `Node` 集合直接绑定到任意 Godot `Container`（配合 [CollectionBindingExtensions.cs](../BabelRush/Binding/CollectionBindingExtensions.cs) 在源与目标元素类型不同时经转换器同步增删改移并在 `Dispose` 时自动清理节点）。
 - **节点生命周期模板**：UI 节点脚本构造函数一律 `private`，对外暴露 `static New()` 从 `PackedScene` 实例化；`ViewModel` setter 中根据 `IsInsideTree()` 决定 `Rebind()` 或 `Unbind()`；`_EnterTree()` 调 `Rebind()`、`_ExitTree()` 调 `Unbind()`；`Rebind()` 第一行必须先 `Unbind()` 保证幂等。
-- **两类集合观察者**：无序集合（如 `SceneUI`）实现 `ISimpleCollectionObserver<T>`；保序列表（如 `CardActionsUI`、`HandCardsUI`）实现 `ISimpleListObserver<T>`。`BindCollection` 在构造绑定时会先做一次 `Clear` + 全量 `Add`。
+- **两类集合观察者**：无序集合（如 `SceneUI`）实现 `ISimpleCollectionObserver<T>`；保序列表（如 `CardActionsUI`、`HandCardsUI`）实现 `ISimpleListObserver<T>`；新容器组件（如 `CardFeaturesUI`）直接继承 `VBoxContainer` 经 `Binder.BindCollection(..., converter)` 绑定。`BindCollection` 在构造绑定时会先做一次 `Clear` + 全量 `Add`。
+- **卡牌左右对称列（`CardUI`）**：左侧 `Actions`（`CardActionsUI` + `CardActionUI`）与右侧 `Features`（`CardFeaturesUI` + `CardFeatureUI`）镜像对称挂在 `CardUI` 上；`CardFeaturesUI` 与 `CardFeatureUI` 均设 `mouse_filter = 2` 不拦截卡面点击拖拽，数值标签靠卡面内侧（图标左侧、右对齐）显示，仅在 `Value.HasValue` 时可见。
 
 ### 2. 多态场景视图（`SceneUI` & `SceneObjectViews`）
 
@@ -389,7 +390,7 @@ AppViewModel（不拥有 IApp）
 ### 5. 开发期测试场景
 
 - `BabelRush/Test/TestGamePlay.tscn`：依赖 `BabelRushSceneTree` 前置完成内容包加载与 `DispatchManager.Initialize()`；在 `_Ready()` 中创建挂载 `ConstantEntityBehaviorTypes.PlayerAdvance` 的玩家实体、前方演示 `ActionGraphBehaviorType` 敌人及 `EnemyEncounterTriggerObject` 并绑定 `GamePlayUI`（展示「前进 + 镜头跟随 → 遇敌停步 → 击杀弹出战后结算叠加层 → 选牌/跳过/续行」），通过测试专用 `DemoCardChoiceLootTable` 在 `BattleStartedEvent` 挂入 3 选 1 与 3 选 2 两份卡牌奖励，提供按 `RegKey` 加牌与清空手牌测试按钮；在自身 `_Process` 中驱动 `_viewModel.Update(delta)`，并在 `_ExitTree()` 中先置空 `GamePlayUI.ViewModel` 再依次释放 VM 与 GamePlay。
-- `BabelRush/Test/TestCard.tscn`：独立调参验证 `CardUI` 与 `CardActionUI` 的试验场。
+- `BabelRush/Test/TestCard.tscn`：独立调参验证 `CardUI`、`CardActionUI` 与 `CardFeatureUI` 的试验场。
 
 ---
 

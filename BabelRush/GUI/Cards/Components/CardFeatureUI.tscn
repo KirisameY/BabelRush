@@ -1,0 +1,39 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://GUI/Cards/Components/CardFeatureUI.cs" id="1_feature"]
+
+[sub_resource type="PlaceholderTexture2D" id="PlaceholderTexture2D_feature"]
+size = Vector2(4, 4)
+
+[sub_resource type="LabelSettings" id="LabelSettings_feature"]
+font_size = 20
+outline_size = 4
+outline_color = Color(0, 0, 0, 1)
+
+[node name="CardFeatureUI" type="Control"]
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 3
+anchors_preset = 0
+size_flags_horizontal = 8
+mouse_filter = 2
+script = ExtResource("1_feature")
+
+[node name="TextureRect" type="TextureRect" parent="."]
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 0
+offset_right = 24.0
+offset_bottom = 24.0
+mouse_filter = 2
+texture = SubResource("PlaceholderTexture2D_feature")
+
+[node name="Label" type="Label" parent="."]
+visible = false
+layout_mode = 0
+offset_left = -22.0
+offset_right = 4.0
+offset_bottom = 31.0
+grow_horizontal = 0
+mouse_filter = 2
+text = "0"
+label_settings = SubResource("LabelSettings_feature")
+horizontal_alignment = 2

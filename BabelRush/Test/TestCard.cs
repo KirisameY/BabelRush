@@ -1,6 +1,8 @@
 using System.Linq;
 
 using BabelRushR.Core.Card;
+using BabelRushR.Core.Card.Features;
+using BabelRushR.Core.Card.Features.Types;
 using BabelRushR.Core.Card.Types;
 using BabelRushR.Core.EntityAction;
 using BabelRushR.Core.EntityAction.Types;
@@ -40,6 +42,10 @@ public partial class TestCard : Control
     private SpinBox ActionCountBox => field ??= GetNode<SpinBox>("Controls/ActionCountRow/ActionCountBox");
     private CheckBox ActionHasValueCheck => field ??= GetNode<CheckBox>("Controls/ActionHasValueRow/ActionHasValueCheck");
     private SpinBox ActionValueBox => field ??= GetNode<SpinBox>("Controls/ActionValueRow/ActionValueBox");
+    private LineEdit FeatureIdInput => field ??= GetNode<LineEdit>("Controls/FeatureIdRow/FeatureIdInput");
+    private SpinBox FeatureCountBox => field ??= GetNode<SpinBox>("Controls/FeatureCountRow/FeatureCountBox");
+    private CheckBox FeatureHasValueCheck => field ??= GetNode<CheckBox>("Controls/FeatureHasValueRow/FeatureHasValueCheck");
+    private SpinBox FeatureValueBox => field ??= GetNode<SpinBox>("Controls/FeatureValueRow/FeatureValueBox");
     private Button RebuildButton => field ??= GetNode<Button>("Controls/RebuildButton");
 
     #endregion
@@ -57,9 +63,11 @@ public partial class TestCard : Control
     {
         CostModifierSlider.ValueChanged += _ => ApplyCostModifier();
         ActionHasValueCheck.Toggled     += OnActionHasValueToggled;
+        FeatureHasValueCheck.Toggled    += OnFeatureHasValueToggled;
         RebuildButton.Pressed           += Rebuild;
 
         OnActionHasValueToggled(ActionHasValueCheck.ButtonPressed);
+        OnFeatureHasValueToggled(FeatureHasValueCheck.ButtonPressed);
         Rebuild();
     }
 
@@ -79,7 +87,11 @@ public partial class TestCard : Control
             (int)ActionCountBox.Value,
             ParseRegKey(ActionIdInput.Text),
             ActionHasValueCheck.ButtonPressed,
-            (int)ActionValueBox.Value
+            (int)ActionValueBox.Value,
+            (int)FeatureCountBox.Value,
+            ParseRegKey(FeatureIdInput.Text),
+            FeatureHasValueCheck.ButtonPressed,
+            (int)FeatureValueBox.Value
         ).CreateCard();
 
         var old = _viewModel;
@@ -96,17 +108,31 @@ public partial class TestCard : Control
     ///     构造一个测试用的卡牌类型：id 只作显示用途，不查注册表；所有 action 共用同一个 action 类型。
     /// </summary>
     private static ICardType CreateCardType(
-        RegKey cardId, int cost, int actionCount, RegKey actionId, bool hasValue, int value)
+        RegKey cardId,
+        int cost,
+        int actionCount,
+        RegKey actionId,
+        bool actionHasValue,
+        int actionValue,
+        int featureCount,
+        RegKey featureId,
+        bool featureHasValue,
+        int featureValue)
     {
         // 有值 / 无值对应 Core 的两种 delegate 类型，CreateAction 时分别产出 IValuedEntityAction 和普通 IEntityAction。
-        IEntityActionType actionType = hasValue
+        IEntityActionType actionType = actionHasValue
             ? new ValuedDelegateEntityActionType(actionId, (_, _, _) => { })
             : new DelegateEntityActionType(actionId, (_, _) => { });
+
+        ICardFeatureType featureType = featureHasValue
+            ? new TestValuedFeatureType(featureId)
+            : new TestPlainFeatureType(featureId);
 
         return new RecordCardType(
             cardId,
             cost,
-            [..Enumerable.Range(0, actionCount).Select(_ => new RecordTypedEntityActionExpression(actionType, hasValue ? value : 0))]
+            [..Enumerable.Range(0, actionCount).Select(_ => new RecordTypedEntityActionExpression(actionType, actionHasValue ? actionValue : 0))],
+            [..Enumerable.Range(0, featureCount).Select(_ => new RecordTypedCardFeatureExpression(featureType, featureHasValue ? featureValue : 0))]
         );
     }
 
@@ -121,6 +147,21 @@ public partial class TestCard : Control
 
     /// <summary>没有数值的 action 类型不需要用户填数值，把输入框一并置灰。</summary>
     private void OnActionHasValueToggled(bool hasValue) => ActionValueBox.Editable = hasValue;
+
+    /// <summary>没有数值的 feature 类型不需要用户填数值，把输入框一并置灰。</summary>
+    private void OnFeatureHasValueToggled(bool hasValue) => FeatureValueBox.Editable = hasValue;
+
+    private sealed class TestPlainFeatureType(RegKey id) : ICardFeatureType
+    {
+        public RegKey ID => id;
+        public ICardFeature CreateFeature(int value) => new CommonCardFeature(id);
+    }
+
+    private sealed class TestValuedFeatureType(RegKey id) : ICardFeatureType
+    {
+        public RegKey ID => id;
+        public ICardFeature CreateFeature(int value) => new ValuedCommonCardFeature(id, value);
+    }
 
     #endregion
 

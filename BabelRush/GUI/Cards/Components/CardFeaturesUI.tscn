@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://GUI/Cards/Components/CardFeaturesUI.cs" id="1_features"]
+[ext_resource type="PackedScene" path="res://GUI/Cards/Components/CardFeatureUI.tscn" id="2_feature"]
+
+[node name="CardFeaturesUI" type="VBoxContainer"]
+mouse_filter = 2
+script = ExtResource("1_features")
+
+[node name="_preview" parent="." instance=ExtResource("2_feature")]
+layout_mode = 2

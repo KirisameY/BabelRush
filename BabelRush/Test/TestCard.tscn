@@ -150,6 +150,65 @@ size_flags_horizontal = 3
 max_value = 999.0
 value = 1.0
 
+[node name="FeatureIdRow" type="HBoxContainer" parent="Controls"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Label" type="Label" parent="Controls/FeatureIdRow"]
+custom_minimum_size = Vector2(168, 0)
+layout_mode = 2
+text = "Feature 虚拟 ID"
+
+[node name="FeatureIdInput" type="LineEdit" parent="Controls/FeatureIdRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "core:test"
+placeholder_text = "namespace:key"
+
+[node name="FeatureCountRow" type="HBoxContainer" parent="Controls"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Label" type="Label" parent="Controls/FeatureCountRow"]
+custom_minimum_size = Vector2(168, 0)
+layout_mode = 2
+text = "Feature 数量"
+
+[node name="FeatureCountBox" type="SpinBox" parent="Controls/FeatureCountRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 8.0
+value = 2.0
+
+[node name="FeatureHasValueRow" type="HBoxContainer" parent="Controls"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Label" type="Label" parent="Controls/FeatureHasValueRow"]
+custom_minimum_size = Vector2(168, 0)
+layout_mode = 2
+text = "Feature 有数值"
+
+[node name="FeatureHasValueCheck" type="CheckBox" parent="Controls/FeatureHasValueRow"]
+layout_mode = 2
+text = "是"
+button_pressed = true
+
+[node name="FeatureValueRow" type="HBoxContainer" parent="Controls"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Label" type="Label" parent="Controls/FeatureValueRow"]
+custom_minimum_size = Vector2(168, 0)
+layout_mode = 2
+text = "Feature 数值"
+
+[node name="FeatureValueBox" type="SpinBox" parent="Controls/FeatureValueRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 999.0
+value = 1.0
+
 [node name="RebuildButton" type="Button" parent="Controls" unique_id=1329202194]
 layout_mode = 2
 text = "重建 CardType 与 Card"

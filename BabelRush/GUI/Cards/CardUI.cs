@@ -37,6 +37,7 @@ public partial class CardUI : Button
     private TextureRect Image => field ??= GetNode<TextureRect>("Image");
     private CardCostUI Cost => field ??= GetNode<CardCostUI>("Cost");
     private CardActionsUI Actions => field ??= GetNode<CardActionsUI>("Actions");
+    private CardFeaturesUI Features => field ??= GetNode<CardFeaturesUI>("Features");
 
     private RegKey DisplayKey
     {
@@ -80,6 +81,9 @@ public partial class CardUI : Button
             ),
             Binder.BindPropertyOneWay(
                 viewModel, vm => vm.Actions, this, ui => ui.Actions.ViewModel
+            ),
+            Binder.BindPropertyOneWay(
+                viewModel, vm => vm.Features, this, ui => ui.Features.ViewModel
             ),
             Binder.BindPropertyOneWay(
                 viewModel, vm => vm.DisplayKey, this, ui => ui.DisplayKey
