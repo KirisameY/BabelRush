@@ -159,10 +159,10 @@ public class CardPoolTests
         var c3 = Key("f_c3");
         var c4 = Key("f_c4");
 
-        RegistryTestAccessor.SetEntry(CardType.Registry, c1, new RecordCardType(c1, 1, [], [attack]));
-        RegistryTestAccessor.SetEntry(CardType.Registry, c2, new RecordCardType(c2, 1, [], [attack, skill]));
-        RegistryTestAccessor.SetEntry(CardType.Registry, c3, new RecordCardType(c3, 1, [], [attack, banned]));
-        RegistryTestAccessor.SetEntry(CardType.Registry, c4, new RecordCardType(c4, 1, [], [skill]));
+        RegistryTestAccessor.SetEntry(CardType.Registry, c1, new RecordCardType(c1, 1, [], Tags: [attack]));
+        RegistryTestAccessor.SetEntry(CardType.Registry, c2, new RecordCardType(c2, 1, [], Tags: [attack, skill]));
+        RegistryTestAccessor.SetEntry(CardType.Registry, c3, new RecordCardType(c3, 1, [], Tags: [attack, banned]));
+        RegistryTestAccessor.SetEntry(CardType.Registry, c4, new RecordCardType(c4, 1, [], Tags: [skill]));
         using var _freezeCards = RegistryTestAccessor.FreezeTemporarily(CardType.Registry);
 
         var pool = new FilterCardPool(Key("filter_pool")) { IncludeTags = [attack], ExcludeTags = [banned] };
@@ -291,8 +291,8 @@ public class CardPoolTests
         var tagB = Key("cache_tag_b");
         var cardA = Key("cache_card_a");
         var cardB = Key("cache_card_b");
-        RegistryTestAccessor.SetEntry(CardType.Registry, cardA, new RecordCardType(cardA, 1, [], [tagA]));
-        RegistryTestAccessor.SetEntry(CardType.Registry, cardB, new RecordCardType(cardB, 1, [], [tagB]));
+        RegistryTestAccessor.SetEntry(CardType.Registry, cardA, new RecordCardType(cardA, 1, [], Tags: [tagA]));
+        RegistryTestAccessor.SetEntry(CardType.Registry, cardB, new RecordCardType(cardB, 1, [], Tags: [tagB]));
 
         var explicitPool = new ExplicitCardPool(Key("cache_explicit"), [new(cardA)]);
         var filterPool = new FilterCardPool(Key("cache_filter")) { IncludeTags = [tagA] };

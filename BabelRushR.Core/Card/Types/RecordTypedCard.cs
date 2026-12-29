@@ -1,4 +1,5 @@
-﻿using BabelRushR.Core.Common;
+﻿using BabelRushR.Core.Card.Features;
+using BabelRushR.Core.Common;
 using BabelRushR.Core.EntityAction;
 using BabelRushR.Core.Numeric;
 using BabelRushR.Core.Numeric.CommonModifiers;
@@ -23,5 +24,10 @@ public class RecordTypedCard(RecordCardType type) : ObservableObject, ICard
     public IReadOnlyNotifiableList<IEntityAction> Actions => field ??= _actions.AsReadOnlyNotifiableList();
     private readonly INotifiableList<IEntityAction> _actions = type.Actions
                                                                    .Select(a => a.CreateAction())
+                                                                   .ToNotifiableList();
+
+    public IReadOnlyNotifiableList<ICardFeature> Features => field ??= _features.AsReadOnlyNotifiableList();
+    private readonly INotifiableList<ICardFeature> _features = type.Features
+                                                                   .Select(f => f.CreateFeature())
                                                                    .ToNotifiableList();
 }

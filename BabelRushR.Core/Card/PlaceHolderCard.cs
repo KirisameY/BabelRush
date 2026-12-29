@@ -1,5 +1,6 @@
 ﻿using System.ComponentModel;
 
+using BabelRushR.Core.Card.Features;
 using BabelRushR.Core.EntityAction;
 using BabelRushR.Core.Numeric;
 using BabelRushR.Core.Numeric.CommonModifiers;
@@ -18,5 +19,6 @@ public class PlaceHolderCard : ICard
         INumeric.CreateReadonly(0, TypeA.Of<CommonNumericModifyOrder>())
                 .WithModifier(new CommonLimitModifier(min: 0, 0));
     public IReadOnlyNotifiableList<IEntityAction> Actions => field ??= new NotifiableList<IEntityAction>().AsReadOnlyNotifiableList();
+    public IReadOnlyNotifiableList<ICardFeature> Features => field ??= new NotifiableList<ICardFeature>().AsReadOnlyNotifiableList();
     public event PropertyChangedEventHandler? PropertyChanged { add { } remove { } }
 }

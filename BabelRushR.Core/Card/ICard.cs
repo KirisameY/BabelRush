@@ -1,5 +1,6 @@
 ﻿using System.ComponentModel;
 
+using BabelRushR.Core.Card.Features;
 using BabelRushR.Core.EntityAction;
 using BabelRushR.Core.Numeric;
 
@@ -16,4 +17,6 @@ public interface ICard : INotifyPropertyChanged // use empty string for all prop
     IModifierEditableNumeric<int, CommonNumericModifyOrder> Cost { get; }
 
     IReadOnlyNotifiableList<IEntityAction> Actions { get; }
+
+    IReadOnlyNotifiableList<ICardFeature> Features { get; }
 }
